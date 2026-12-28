@@ -1,0 +1,3061 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
+<title>셀러 정산·마진기 — 쿠팡·스마트스토어 순이익·부가세 계산</title>
+<meta name="description" content="쿠팡 윙·스마트스토어 정산 파일(.xlsx·CSV·TSV)을 그대로 올리면 로그인·API 연동 없이 브라우저에서만 진짜 순이익·새는 돈·예상 부가세를 계산합니다. 파일은 서버로 전송되지 않아요.">
+<meta property="og:title" content="셀러 정산·마진기 — 정산 엑셀만 올리면 진짜 순이익 10초">
+<meta property="og:description" content="쿠팡 윙·스마트스토어 정산 파일을 그대로 올려 순이익·수수료·부가세를 확인하세요. 로그인·API 연동 없이 브라우저 100% 로컬 처리.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ko_KR">
+<style>
+  :root {
+    --ground: #F6F7F9;
+    --card: #FFFFFF;
+    --fill: #F1F3F6;
+    --text: #111214;
+    --quiet: #5C626B;
+    --faint: #6B717A;
+    --key: #111214;
+    --on-key: #FFFFFF;
+    --red: #B3261C;
+    --red-bg: rgba(179, 38, 28, .10);
+    --amber: #8F4E05;
+    --amber-bg: rgba(143, 78, 5, .12);
+    --green: #0F6438;
+    --green-bg: rgba(15, 100, 56, .11);
+    --track: #E3E6EB;
+    --c-cost: #3B4A61;
+    --c-fee: #2563EB;
+    --c-disc: #7C3AED;
+    --c-return: #C2410C;
+    --c-ad: #A9840A;
+    --c-profit: #15803D;
+    --ch-coupang: #D63A2F;
+    --ch-smart: #0E9F5A;
+    --r: 20px;
+    --r-s: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #101114;
+      --card: #1B1D22;
+      --fill: rgba(255, 255, 255, .07);
+      --text: #F4F5F7;
+      --quiet: #B0B5BF;
+      --faint: #8F95A1;
+      --key: #F4F5F7;
+      --on-key: #111214;
+      --red: #FF8C82;
+      --red-bg: rgba(255, 140, 130, .14);
+      --amber: #F2B24C;
+      --amber-bg: rgba(242, 178, 76, .14);
+      --green: #63D693;
+      --green-bg: rgba(99, 214, 147, .14);
+      --track: rgba(255, 255, 255, .10);
+      --c-cost: #9DB0CC;
+      --c-fee: #77A6FF;
+      --c-disc: #B99AFF;
+      --c-return: #FF9D6E;
+      --c-ad: #E3BE55;
+      --c-profit: #63D693;
+      --ch-coupang: #FF7A6E;
+      --ch-smart: #4CD68F;
+    }
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { -webkit-text-size-adjust: 100%; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--ground);
+    color: var(--text);
+    font-family: 'Pretendard', 'Pretendard Variable', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  button, a, input, textarea { touch-action: manipulation; }
+
+  .wrap {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 18px 16px calc(44px + env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  /* Top bar (landing back-link) */
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px; }
+  .backlink {
+    display: inline-flex; align-items: center; gap: 4px;
+    min-height: 44px; padding: 0 6px; margin-left: -6px;
+    font-size: 13.5px; font-weight: 700; color: var(--quiet);
+    text-decoration: none; border-radius: 8px;
+  }
+  .backlink:hover { color: var(--text); }
+  .topbar-tag { font-size: 12px; font-weight: 700; color: var(--quiet); white-space: nowrap; }
+  .foot-back { display: flex; justify-content: center; }
+  .cap a { color: var(--text); font-weight: 700; text-underline-offset: 2px; }
+
+  /* Header */
+  .head { padding: 4px 4px 0; }
+  .head h1 {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  .lede { margin: 6px 0 0; font-size: 14.5px; color: var(--quiet); line-height: 1.5; }
+  .lede b { color: var(--text); font-weight: 700; }
+  .trust {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 10px 0 0;
+    font-size: 12.5px;
+    color: var(--quiet);
+    line-height: 1.45;
+  }
+  .trust .glyph { width: 15px; height: 15px; margin-top: 2px; flex: none; }
+
+  .glyph { width: 18px; height: 18px; flex: none; display: inline-block; vertical-align: middle; }
+
+  /* Channel tabs */
+  .tabbar {
+    display: flex;
+    gap: 4px;
+    background: var(--card);
+    border-radius: 999px;
+    padding: 4px;
+  }
+  .tab {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--quiet);
+    font: inherit;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 0 8px;
+    white-space: nowrap;
+    transition: background .15s ease-out, color .15s ease-out, transform .12s ease-out;
+  }
+  .tab[aria-selected="true"] { background: var(--key); color: var(--on-key); }
+  .tab:active { transform: scale(.97); }
+  .cnt { font-size: 12px; font-weight: 600; opacity: .72; }
+
+  /* KPI cards */
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    grid-template-areas:
+      "profit profit"
+      "sales margin"
+      "vat vat";
+  }
+  .kpi {
+    background: var(--card);
+    border-radius: var(--r);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+  .k-sales { grid-area: sales; }
+  .k-primary { grid-area: profit; }
+  .k-margin { grid-area: margin; }
+  .k-vat { grid-area: vat; }
+  @media (min-width: 860px) {
+    .kpis {
+      grid-template-columns: 1.05fr 1.45fr 1fr 1.32fr;
+      grid-template-areas: "sales profit margin vat";
+    }
+    .kpi { padding: 18px; }
+  }
+  .k-label { font-size: 12.5px; font-weight: 700; color: var(--quiet); letter-spacing: .01em; }
+  .k-value {
+    font-size: clamp(21px, 6vw, 27px);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.12;
+    white-space: nowrap;
+  }
+  .k-value .unit { font-size: .6em; font-weight: 700; color: var(--quiet); margin-left: 2px; letter-spacing: 0; }
+  .k-value.neg { color: var(--red); }
+  .k-sub { font-size: 12.5px; color: var(--quiet); line-height: 1.45; }
+  .k-note { font-size: 11.5px; color: var(--quiet); line-height: 1.4; }
+  .k-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+  .k-primary {
+    background: linear-gradient(135deg, #14181F 0%, #1E2A3A 58%, #24364A 100%);
+    color: #FFFFFF;
+    overflow: hidden;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 138px;
+  }
+  .k-primary .k-label,
+  .k-primary .k-sub,
+  .k-primary .k-value .unit { color: rgba(255, 255, 255, .82); }
+  .k-primary .k-value { font-size: clamp(28px, 8vw, 34px); }
+  .k-primary .k-value.neg { color: #FFB4AC; }
+
+  /* Status tag */
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    background: var(--fill);
+    color: var(--quiet);
+    white-space: nowrap;
+    flex: none;
+  }
+  .tag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .tag.good { background: var(--green-bg); color: var(--green); }
+  .tag.warn { background: var(--amber-bg); color: var(--amber); }
+  .tag.bad { background: var(--red-bg); color: var(--red); }
+  .k-primary .tag { background: rgba(255, 255, 255, .16); color: #FFFFFF; }
+  .k-primary .tag.good { color: #8CE8AE; }
+  .k-primary .tag.warn { color: #FFD482; }
+  .k-primary .tag.bad { color: #FFB4AC; }
+
+  /* VAT toggle */
+  .seg {
+    display: inline-flex;
+    background: var(--fill);
+    border-radius: 999px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg-btn {
+    appearance: none;
+    -webkit-appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--quiet);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    min-height: 44px;
+    padding: 0 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background .15s ease-out, color .15s ease-out, transform .1s ease-out;
+  }
+  .seg-btn[aria-pressed="true"] { background: var(--key); color: var(--on-key); }
+  .seg-btn:active { transform: scale(.97); }
+
+  /* Cards */
+  .card { background: var(--card); border-radius: var(--r); padding: 18px 16px; min-width: 0; }
+  @media (min-width: 860px) { .card { padding: 20px 22px; } }
+  .card h2, .sec-head h2 { margin: 0; font-size: 17px; font-weight: 800; letter-spacing: -0.01em; }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .cap { margin: 0; font-size: 12.5px; color: var(--quiet); line-height: 1.5; }
+  .cap b { color: var(--text); }
+
+  /* Leak chart */
+  .stack {
+    display: flex;
+    height: 16px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--track);
+    margin: 4px 0 16px;
+  }
+  .stack i { display: block; height: 100%; min-width: 2px; transition: width .2s ease-out; }
+  .bars {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: 1fr;
+    row-gap: 12px;
+    column-gap: 28px;
+  }
+  @media (min-width: 640px) { .bars { grid-template-columns: 1fr 1fr; } }
+  .bar-row { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .bar-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 13.5px; }
+  .bar-name { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; min-width: 0; }
+  .bar-name i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+  .bar-amt { font-weight: 700; white-space: nowrap; }
+  .bar-pct { font-weight: 600; color: var(--quiet); margin-left: 6px; font-size: 12.5px; }
+  .bar-track { height: 8px; border-radius: 999px; background: var(--track); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; transition: width .2s ease-out; }
+  .insight { margin: 15px 0 8px; font-size: 13.5px; font-weight: 600; line-height: 1.5; }
+
+  /* Form fields */
+  .fields { display: grid; grid-template-columns: 1fr; gap: 12px; margin-bottom: 8px; }
+  @media (min-width: 640px) { .fields { grid-template-columns: 1.35fr 1fr 1fr; } }
+  .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .f-label { font-size: 12.5px; font-weight: 700; color: var(--quiet); }
+  .f-help { font-size: 11.5px; color: var(--quiet); line-height: 1.4; }
+  .num-box { position: relative; display: block; }
+  .num-box input { padding-right: 30px; }
+  .num-box .suffix {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--quiet);
+    pointer-events: none;
+  }
+  input[type="number"], textarea {
+    width: 100%;
+    min-height: 44px;
+    border: 0;
+    border-radius: var(--r-s);
+    background: var(--fill);
+    color: var(--text);
+    font: inherit;
+    font-size: 16px;
+    padding: 10px 12px;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  input[type="number"] {
+    text-align: right;
+    font-family: 'JetBrains Mono', 'Pretendard', ui-monospace, monospace;
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  textarea {
+    resize: vertical;
+    min-height: 88px;
+    line-height: 1.5;
+    font-size: 14px;
+    font-family: 'Pretendard', 'Pretendard Variable', sans-serif;
+  }
+  ::placeholder { color: var(--faint); opacity: 1; }
+  input:focus, textarea:focus, button:focus-visible, a:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--key);
+    outline-offset: 1px;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: var(--r-s);
+    background: var(--fill);
+    color: var(--text);
+    font: inherit;
+    font-size: 14.5px;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+    -webkit-appearance: none;
+    appearance: none;
+    transition: transform .12s ease-out, opacity .12s ease-out;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn.key { background: var(--key); color: var(--on-key); }
+  .btn.wide { width: 100%; min-height: 48px; border-radius: 14px; font-size: 15px; }
+  .btn.small { min-height: 44px; padding: 0 12px; font-size: 13px; }
+
+  /* Data upload */
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .drop {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+    padding: 14px;
+    min-height: 64px;
+    border-radius: 14px;
+    background: var(--fill);
+    color: var(--text);
+    border: 0;
+    cursor: pointer;
+    font: inherit;
+    transition: transform .12s ease-out;
+  }
+  .drop:active { transform: scale(.98); }
+  .drop.drag { background: var(--key); color: var(--on-key); }
+  .drop.drag small { color: inherit; opacity: .82; }
+  .drop .glyph { width: 22px; height: 22px; }
+  .drop-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .drop-t b { font-size: 15px; font-weight: 700; }
+  .drop-t small { font-size: 12px; color: var(--quiet); line-height: 1.4; }
+  .paste-label { display: block; margin: 14px 0 6px; font-size: 12.5px; font-weight: 700; color: var(--quiet); }
+  .row-btns { display: flex; gap: 8px; margin-top: 8px; }
+  .row-btns .btn { width: 100%; }
+  @media (min-width: 640px) { .row-btns .btn { width: auto; min-width: 220px; } }
+  .status { margin: 10px 0 0; font-size: 13px; line-height: 1.5; font-weight: 600; color: var(--quiet); overflow-wrap: anywhere; }
+  .status.ok { color: var(--green); }
+  .status.err { color: var(--red); }
+  .status:empty { display: none; }
+  #dataCard .cap { margin-top: 10px; }
+
+  /* Diagnostics */
+  #diagCard[hidden] { display: none; }
+  .diag-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.25;
+    background: var(--fill);
+    color: var(--text);
+    white-space: nowrap;
+    max-width: 100%;
+  }
+  .chip i.dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+  .chip.ok { background: var(--green-bg); color: var(--green); }
+  .chip.warn { background: var(--amber-bg); color: var(--amber); }
+  .chip.info { color: var(--quiet); }
+  .diag-det { border-top: 1px solid var(--track); margin-top: 4px; }
+  .diag-det summary {
+    list-style: none;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 13.5px;
+    font-weight: 700;
+    padding: 2px 0;
+  }
+  .diag-det summary::-webkit-details-marker { display: none; }
+  .diag-det summary::after { content: '+'; font-size: 18px; font-weight: 600; color: var(--quiet); flex: none; }
+  .diag-det[open] summary::after { content: '−'; }
+  .diag-sec { border-top: 1px solid var(--track); padding: 10px 0; display: flex; flex-direction: column; gap: 6px; }
+  .diag-sec:last-child { padding-bottom: 0; }
+  .diag-h { margin: 0; font-size: 12px; font-weight: 700; color: var(--quiet); }
+  .col-list { display: flex; flex-wrap: wrap; gap: 4px; }
+  .col { font-size: 11.5px; font-weight: 600; padding: 3px 7px; border-radius: 6px; background: var(--fill); color: var(--text); line-height: 1.35; }
+  .col.unrec { color: var(--faint); font-weight: 500; }
+  .diag-row { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
+  .diag-row b { font-weight: 800; }
+  .guard-list, .note-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .guard { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 12.5px; line-height: 1.5; }
+  .guard .gtag { font-weight: 800; flex: none; }
+  .guard .gtag.ok { color: var(--green); }
+  .guard .gtag.warn { color: var(--amber); }
+  .guard .gtag.info { color: var(--quiet); }
+  .note-list li { font-size: 12.5px; color: var(--quiet); line-height: 1.5; padding-left: 10px; position: relative; }
+  .note-list li::before { content: '·'; position: absolute; left: 0; }
+
+  /* Products */
+  #productsSec { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .sec-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
+    flex-wrap: wrap;
+    padding: 6px 4px 0;
+  }
+  .product-list { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  @media (min-width: 760px) { .product-list { grid-template-columns: 1fr 1fr; } }
+  .pcard {
+    background: var(--card);
+    border-radius: var(--r);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .p-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .p-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .ch { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 12px; font-weight: 700; color: var(--quiet); }
+  .ch-item { display: inline-flex; align-items: center; gap: 4px; }
+  .ch i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .ch i.coupang { background: var(--ch-coupang); }
+  .ch i.smart { background: var(--ch-smart); }
+  .ch-sep { color: var(--quiet); }
+  .p-name { margin: 0; font-size: 16px; font-weight: 800; line-height: 1.3; letter-spacing: -0.01em; text-wrap: balance; }
+  .p-count { font-size: 12.5px; color: var(--quiet); }
+  .p-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+  @media (min-width: 520px) { .p-grid { grid-template-columns: 1fr 1fr 1fr; } }
+  .p-grid > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .p-grid span { font-size: 11.5px; color: var(--quiet); font-weight: 600; }
+  .p-grid b { font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+  .p-result {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--fill);
+    border-radius: var(--r-s);
+    padding: 10px 12px;
+    min-width: 0;
+  }
+  .pr-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .pr-label { font-size: 11.5px; font-weight: 700; color: var(--quiet); }
+  .pr-profit { font-size: 19px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; }
+  .pr-profit.neg { color: var(--red); }
+  .pr-margin { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; flex: none; }
+  .pr-margin b { font-size: 15px; font-weight: 800; white-space: nowrap; }
+  .pr-margin b.neg { color: var(--red); }
+  .p-cost { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .p-cost label { font-size: 12.5px; font-weight: 700; color: var(--quiet); flex: none; }
+  .cost-box { display: flex; align-items: center; gap: 6px; width: min(190px, 58%); }
+  .cost-box input { min-height: 44px; text-align: right; }
+  .cost-box span { font-size: 12.5px; font-weight: 600; color: var(--quiet); flex: none; }
+
+  /* Export */
+  #exportCard .cap { margin-top: 10px; }
+
+  /* Monetization memo */
+  .tiers { display: grid; grid-template-columns: 1fr; gap: 10px; margin-bottom: 10px; }
+  @media (min-width: 560px) { .tiers { grid-template-columns: 1fr 1fr; } }
+  @media (min-width: 900px) { .tiers { grid-template-columns: 1fr 1fr 1fr; } }
+  .tier { background: var(--fill); border-radius: var(--r-s); padding: 13px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .tier-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .tier-top b { font-size: 14.5px; font-weight: 800; }
+  .tier-top .tier-price { font-size: 14px; font-weight: 800; white-space: nowrap; }
+  .tier-top .per { font-size: 12px; font-weight: 600; color: var(--quiet); }
+  .tier p { margin: 0; font-size: 12.5px; color: var(--quiet); line-height: 1.5; }
+  .tier-badge { align-self: flex-start; font-size: 11.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--green-bg); color: var(--green); }
+  .tier.soon .tier-badge { background: var(--fill); color: var(--quiet); }
+  #memoCard .cap + .cap { margin-top: 6px; }
+
+  .foot { margin: 6px 0 0; padding: 0 8px; font-size: 12px; color: var(--quiet); text-align: center; line-height: 1.6; }
+
+  /* Desktop breathing room */
+  @media (min-width: 1024px) {
+    .wrap { max-width: 1120px; padding: 26px 28px calc(60px + env(safe-area-inset-bottom)); gap: 16px; }
+    .head { padding: 6px 4px 0; }
+    .head h1 { font-size: 32px; }
+    .lede { font-size: 16px; margin-top: 8px; max-width: 760px; }
+    .trust { font-size: 13px; margin-top: 12px; }
+    .card { padding: 24px 26px; }
+    .card h2, .sec-head h2 { font-size: 19px; }
+    .kpi { padding: 20px; }
+    .k-primary { min-height: 152px; }
+    .k-label { font-size: 13px; }
+    .product-list { gap: 14px; }
+    .pcard { padding: 20px; }
+    .btn.wide { min-height: 50px; }
+    .foot { font-size: 12.5px; margin-top: 10px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute;left:0;top:0" aria-hidden="true" focusable="false">
+  <symbol id="glyph-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="glyph-upload" viewBox="0 0 24 24"><path d="M12 16V5M7 9l5-5 5 5M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="glyph-download" viewBox="0 0 24 24"><path d="M12 5v11M7 11l5 5 5-5M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="glyph-rotate-ccw" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 5v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+<div class="wrap">
+
+  <nav class="topbar" aria-label="페이지 안내">
+    <a class="backlink" href="./index.html">← 소개 페이지로</a>
+    <span class="topbar-tag">무료 베타 · 로그인 없이 사용</span>
+  </nav>
+
+  <header class="head">
+    <h1>셀러 정산·마진기</h1>
+    <p class="lede">쿠팡 윙·스마트스토어 정산 파일(.xlsx·CSV·TSV)을 그대로 올리거나 붙여넣으면 <b>순이익·새는 돈·부가세</b>까지 바로 보여드려요.</p>
+    <p class="trust">
+      <svg class="glyph" aria-hidden="true"><use href="#glyph-lock"></use></svg>
+      <span>모든 엑셀·CSV 파일은 내 기기 브라우저에서만 계산되며 서버로 전송되지 않아요.</span>
+    </p>
+  </header>
+
+  <div class="tabbar" role="group" aria-label="채널 필터">
+    <button type="button" class="tab" data-channel="all" aria-selected="true">전체 <span class="cnt" id="cntAll"></span></button>
+    <button type="button" class="tab" data-channel="쿠팡" aria-selected="false">쿠팡 <span class="cnt" id="cntCoupang"></span></button>
+    <button type="button" class="tab" data-channel="스마트스토어" aria-selected="false">스마트스토어 <span class="cnt" id="cntSmartstore"></span></button>
+  </div>
+
+  <section class="kpis" aria-label="핵심 지표">
+    <article class="kpi k-sales">
+      <span class="k-label">총 결제 매출</span>
+      <span class="k-value" id="kGross">0<span class="unit">원</span></span>
+      <span class="k-sub" id="kGrossSub"></span>
+      <span class="k-sub" id="kGrossSub2"></span>
+    </article>
+
+    <article class="kpi k-primary">
+      <div class="k-top">
+        <span class="k-label">진짜 순이익</span>
+        <span class="tag" id="kProfitTag">주의</span>
+      </div>
+      <span class="k-value" id="kProfit">0<span class="unit">원</span></span>
+      <span class="k-sub">정산 실매출 − 원가 − 배송·반품 손실 − 광고비 · 수수료는 정산금에 이미 반영</span>
+    </article>
+
+    <article class="kpi k-margin">
+      <span class="k-label">실효 마진율</span>
+      <span class="k-value" id="kMargin">0.0<span class="unit">%</span></span>
+      <span class="k-sub" id="kMarginSub"></span>
+    </article>
+
+    <article class="kpi k-vat">
+      <div class="k-top">
+        <span class="k-label">예상 부가세</span>
+        <div class="seg" role="group" aria-label="과세유형">
+          <button type="button" class="seg-btn" id="vatGeneral" aria-pressed="true">일반과세</button>
+          <button type="button" class="seg-btn" id="vatSimple" aria-pressed="false">간이과세</button>
+        </div>
+      </div>
+      <span class="k-value" id="kVat">0<span class="unit">원</span></span>
+      <span class="k-sub" id="kVatLine1"></span>
+      <span class="k-sub" id="kVatLine2"></span>
+      <span class="k-note">참고용 추정치예요 · 실제 신고 전 세무사 확인</span>
+    </article>
+  </section>
+
+  <section class="card" id="leakCard">
+    <div class="card-head">
+      <h2>돈 새는 곳</h2>
+      <span class="cap" id="leakBase"></span>
+    </div>
+    <div class="stack" id="leakStack" aria-hidden="true"></div>
+    <ul class="bars" id="leakBars"></ul>
+    <p class="insight" id="leakInsight"></p>
+    <p class="cap">정산 실매출은 플랫폼이 실제로 지급하는 정산금 기준이라 수수료·쿠폰·할인이 이미 빠져 있어요(다시 빼지 않음). 광고비는 채널·상품 매출 비중대로 배분했어요. 반품 상품은 재판매 가능한 것으로 보고 원가는 빼고 왕복 배송비만 손실로 잡았어요.</p>
+  </section>
+
+  <section class="card" id="settingsCard">
+    <div class="card-head">
+      <h2>광고비 · 기본 수수료</h2>
+      <span class="cap" id="persistNote"></span>
+    </div>
+    <div class="fields">
+      <label class="field">
+        <span class="f-label">이번 달 광고비</span>
+        <span class="num-box"><input id="adSpend" type="number" inputmode="numeric" min="0" step="1000" value="50000"><span class="suffix">원</span></span>
+        <span class="f-help">쿠팡 광고·스토어찍기·체험단 등 모두 합쳐 넣어주세요.</span>
+      </label>
+      <label class="field">
+        <span class="f-label">쿠팡 기본 수수료율</span>
+        <span class="num-box"><input id="feeCoupang" type="number" inputmode="decimal" min="0" max="50" step="0.1" value="10.8"><span class="suffix">%</span></span>
+        <span class="f-help">수수료 열이 없는 행에만 적용</span>
+      </label>
+      <label class="field">
+        <span class="f-label">스마트스토어 기본 수수료율</span>
+        <span class="num-box"><input id="feeSmartstore" type="number" inputmode="decimal" min="0" max="50" step="0.1" value="5.6"><span class="suffix">%</span></span>
+        <span class="f-help">수수료 열이 없는 행에만 적용</span>
+      </label>
+    </div>
+    <p class="cap">실제 정산 파일에 수수료·정산금 열이 있으면 그 값을 그대로 써요. 기본 수수료율은 수수료 정보가 없는 일반 표·붙여넣기에만 적용돼요.</p>
+  </section>
+
+  <section class="card" id="dataCard">
+    <div class="card-head">
+      <h2>정산 파일 불러오기</h2>
+      <button type="button" class="btn small" id="restoreBtn"><svg class="glyph" aria-hidden="true"><use href="#glyph-rotate-ccw"></use></svg>샘플 복원</button>
+    </div>
+    <input id="fileInput" type="file" accept=".xlsx,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/tab-separated-values,text/plain" class="sr-only">
+    <button type="button" class="drop" id="pickBtn">
+      <svg class="glyph" aria-hidden="true"><use href="#glyph-upload"></use></svg>
+      <span class="drop-t">
+        <b>엑셀(.xlsx) · CSV · TSV 파일 선택</b>
+        <small>여기를 누르거나 파일을 끌어다 놓으세요 · 파일은 기기를 떠나지 않아요</small>
+      </span>
+    </button>
+    <label class="paste-label" for="pasteArea">또는 엑셀에서 복사한 표를 그대로 붙여넣기</label>
+    <textarea id="pasteArea" rows="3" placeholder="쿠팡 윙·스마트스토어 정산내역에서 복사한 표를 그대로 붙여넣어도 돼요.&#10;예) 주문번호&#9;상품명&#9;결제금액&#9;정산예정금액 …"></textarea>
+    <div class="row-btns">
+      <button type="button" class="btn key" id="applyPasteBtn">붙여넣은 표 분석하기</button>
+    </div>
+    <p class="status" id="dataStatus" role="status"></p>
+    <p class="cap">쿠팡 윙 <b>정산 &gt; 매출내역 &gt; 상세 다운로드</b>와 스마트스토어 <b>정산관리 &gt; 건별 정산내역</b> 파일을 그대로 올려주세요. .xlsx는 엑셀 프로그램 없이 브라우저 안에서 직접 읽고, EUC-KR로 저장된 CSV도 자동으로 다시 읽어요. 첫 10줄 안에 있는 머리글 행을 자동으로 찾아요.</p>
+  </section>
+
+  <section class="card" id="diagCard" aria-label="데이터 진단" hidden>
+    <div class="card-head">
+      <h2>데이터 진단</h2>
+      <span class="cap" id="diagSource"></span>
+    </div>
+    <div class="diag-chips" id="diagChips"></div>
+    <details class="diag-det" id="diagDetails">
+      <summary>열 인식 · 행 구성 · 적용된 안전장치</summary>
+      <div id="diagBody"></div>
+    </details>
+  </section>
+
+  <section id="productsSec" aria-label="상품별 손익">
+    <div class="sec-head">
+      <h2>상품별 손익</h2>
+      <span class="cap" id="productCap"></span>
+    </div>
+    <div class="product-list" id="productList"></div>
+  </section>
+
+  <section class="card" id="exportCard">
+    <div class="card-head">
+      <h2>정산 요약 저장</h2>
+    </div>
+    <a class="btn key wide" id="csvLink" download="정산마진요약.csv"><svg class="glyph" aria-hidden="true"><use href="#glyph-download"></use></svg>정산 요약 CSV 다운로드</a>
+    <p class="cap">엑셀에서 한글이 깨지지 않도록 UTF-8 BOM으로 저장해요. 요약·상품별 손익·예상 부가세가 들어가요.</p>
+  </section>
+
+  <section class="card" id="memoCard">
+    <div class="card-head">
+      <h2>이용 안내 및 요금제</h2>
+      <span class="cap">출시 준비 중 · 베타 기간 전체 기능 무료</span>
+    </div>
+    <div class="tiers">
+      <div class="tier">
+        <span class="tier-badge">지금 무료</span>
+        <div class="tier-top"><b>무료</b><span class="tier-price">0원</span></div>
+        <p>베타 기간 전체 기능 무료 · .xlsx·CSV·TSV 업로드 · 손익·부가세 요약 · 요약 CSV 저장</p>
+      </div>
+      <div class="tier soon">
+        <span class="tier-badge">출시 예정</span>
+        <div class="tier-top"><b>스타터</b><span class="tier-price">월 9,900원<span class="per"> 예정</span></span></div>
+        <p>무제한 정산 · 쿠팡·스마트스토어 합산 리포트 · 부가세 요약 · 채널별 리포트 저장</p>
+      </div>
+      <div class="tier soon">
+        <span class="tier-badge">필요 시 확장</span>
+        <div class="tier-top"><b>Pro</b><span class="tier-price">월 14,900원<span class="per"> 예정</span></span></div>
+        <p>대용량 정산 · 다중 채널 확장 · 우선 지원 등 (출시 시 확정)</p>
+      </div>
+    </div>
+    <p class="cap">로그인·API 연동 없이 정산 파일만 올리면 끝나는 가격이에요. 지금은 베타 기간이라 모든 기능을 무료로 쓰실 수 있고, 결제 기능은 아직 열려 있지 않아요.</p>
+    <p class="cap">가격 안내와 출시 소식은 <a href="./index.html#pricing">소개 페이지의 요금제</a>에서 확인하실 수 있어요.</p>
+  </section>
+
+  <p class="foot">참고용 계산 도구예요. 부가세·종합소득세 신고 전에는 세무사·세무서에서 최종 확인하세요.</p>
+  <div class="foot-back"><a class="backlink" href="./index.html">← 소개 페이지로</a></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var PREFIX = 'smm:';
+  var CH_COUPANG = '쿠팡';
+  var CH_SMART = '스마트스토어';
+
+  var SAMPLE_COSTS = {
+    '에티오피아 예가체프 G1 원두 1kg': 18500,
+    '콜롬비아 수프리모 원두 500g': 9800,
+    '싱글오리진 드립백 20개입': 6900,
+    '스테인리스 텀블러 500ml': 15800,
+    '페이퍼 필터 100매': 1600
+  };
+
+  /* 샘플: 쿠팡 윙 '정산 > 매출내역 > 상세 다운로드' 형식 (판매수수료 10% + 부가세 10% = 11%) */
+  var SAMPLE_COUPANG = {
+    headers: ['정산유형', '매출인식일', '주문번호', '상세 주문번호', '옵션ID', '상품ID', '상품명', '수량', '판매액', '판매수수료', '수수료 부가세', '배송비', '배송비 수수료', '할인쿠폰', '정산대상액', '판매자서비스이용료', '정산차감', '전주채권'],
+    rows: [
+      ['구매확정', '2026-11-03', '202611030001', '1', 'A1001', 'P1001', '에티오피아 예가체프 G1 원두 1kg', 2, 66000, 6600, 660, 0, 0, 0, 58740, 0, 0, 0],
+      ['구매확정', '2026-11-05', '202611050014', '1', 'A1002', 'P1001', '에티오피아 예가체프 G1 원두 1kg', 1, 33000, 3300, 330, 0, 0, 2000, 27370, 0, 0, 0],
+      ['구매확정', '2026-11-08', '202611080027', '1', 'A2001', 'P2001', '싱글오리진 드립백 20개입', 2, 33800, 3380, 338, 0, 0, 3000, 27082, 0, 0, 0],
+      ['구매확정', '2026-11-12', '202611120033', '1', 'A3001', 'P3001', '스테인리스 텀블러 500ml', 1, 19900, 1990, 199, 0, 0, 1900, 15811, 0, 0, 0],
+      ['구매확정', '2026-11-15', '202611150041', '1', 'A4001', 'P4001', '페이퍼 필터 100매', 4, 12000, 1200, 120, 0, 0, 0, 10680, 0, 0, 0],
+      ['구매확정', '2026-11-20', '202611200052', '1', 'A5001', 'P5001', '콜롬비아 수프리모 원두 500g', 1, 19000, 1900, 190, 0, 0, 0, 16910, 0, 0, 0]
+    ]
+  };
+
+  /* 샘플: 스마트스토어 '정산관리 > 건별 정산내역' 공식 13열 + 판매자 상품코드·수량·주문후 변동금액 */
+  var SAMPLE_SMART = {
+    headers: ['주문번호', '상품주문번호', '구분', '상품명', '정산상태', '정산예정금액', '결제금액', '결제수수료', '매출연동수수료', '정산예정일', '정산완료일', '정산기준일', '세금신고기준일', '판매자 상품코드', '수량', '주문후 변동금액'],
+    rows: [
+      ['20261101-0000001', '20261101-0000001-01', '상품주문', '콜롬비아 수프리모 원두 500g', '일반정산', 35861, 38000, 1379, 760, '2026-11-20', '2026-11-20', '2026-11-11', '2026-12-10', 'SM-COF-500', 2, ''],
+      ['20261101-0000001', '20261101-0000001-02', '배송비', '', '일반정산', 2891, 3000, 109, 0, '2026-11-20', '2026-11-20', '2026-11-11', '2026-12-10', '', 0, ''],
+      ['20261104-0000152', '20261104-0000152-01', '상품주문', '싱글오리진 드립백 20개입', '일반정산', 48129, 51000, 1851, 1020, '2026-11-20', '2026-11-20', '2026-11-14', '2026-12-10', 'SM-DRIP-20', 3, ''],
+      ['20261104-0000152', '20261104-0000152-01', '주문후 변동금액', '싱글오리진 드립백 20개입', '일반정산', -1887, -2000, -73, -40, '2026-11-20', '2026-11-20', '2026-11-14', '2026-12-10', 'SM-DRIP-20', 0, -2000],
+      ['20261107-0000208', '20261107-0000208-01', '상품주문', '스테인리스 텀블러 500ml', '일반정산', 37559, 39800, 1445, 796, '2026-11-20', '2026-11-20', '2026-11-17', '2026-12-10', 'SM-TUMB-500', 2, ''],
+      ['20261102-0000037', '20261102-0000037-01', '상품주문', '페이퍼 필터 100매', '정산후 취소', -5662, -6000, -218, -120, '2026-11-20', '2026-11-20', '2026-11-12', '2026-12-10', 'SM-FILT-100', 1, '']
+    ]
+  };
+
+  var state = {
+    orders: [],
+    costs: {},
+    adSpend: 50000,
+    vatMode: 'general',
+    feeCoupang: 10.8,
+    feeSmartstore: 5.6,
+    channel: 'all',
+    datasetVersion: 0,
+    diag: null,
+    datasetLabel: ''
+  };
+
+  var el = {};
+  var lastProductKey = '';
+  var lastCsvUrl = null;
+
+  /* ---------- helpers ---------- */
+  function $(id) { return document.getElementById(id); }
+  function clone(x) { return JSON.parse(JSON.stringify(x)); }
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function lsGet(k) { try { return localStorage.getItem(PREFIX + k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(PREFIX + k, String(v)); return true; } catch (e) { return false; } }
+  function lsDel(k) { try { localStorage.removeItem(PREFIX + k); } catch (e) {} }
+  function lsKeys() {
+    var out = [];
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf(PREFIX) === 0) out.push(k.slice(PREFIX.length));
+      }
+    } catch (e) {}
+    return out;
+  }
+  function persist(k, v) {
+    if (!lsSet(k, v) && el.persistNote) {
+      el.persistNote.textContent = '보기 전용 화면이라 값이 저장되지 않아요';
+    }
+  }
+  function numOr(v, d) {
+    var n = Number(v);
+    return (v !== null && v !== '' && isFinite(n)) ? n : d;
+  }
+  function groupNum(n) {
+    return String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  function won(n) {
+    var r = Math.round(n);
+    return (r < 0 ? '−' : '') + groupNum(r) + '원';
+  }
+  function setWon(node, n) {
+    var r = Math.round(n);
+    node.innerHTML = (r < 0 ? '−' : '') + groupNum(r) + '<span class="unit">원</span>';
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function stamp() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function fmtPct(n) {
+    var r = Math.round(n * 10) / 10;
+    return (r < 0 ? '−' : '') + Math.abs(r).toFixed(1) + '%';
+  }
+  function fmtPctNum(n) {
+    var r = Math.round(n * 10) / 10;
+    return (r < 0 ? '−' : '') + Math.abs(r).toFixed(1);
+  }
+  function statusOf(p) {
+    if (p.profit < -0.5) return { cls: 'bad', label: '적자' };
+    if (p.netSales <= 0) return { cls: 'warn', label: '주의' };
+    if (p.margin < 15) return { cls: 'warn', label: '주의' };
+    return { cls: 'good', label: '양호' };
+  }
+  function isBlankRow(cells) {
+    if (!cells) return true;
+    for (var i = 0; i < cells.length; i++) { if (String(cells[i] === null || cells[i] === undefined ? '' : cells[i]).trim() !== '') return false; }
+    return true;
+  }
+
+  /* =====================================================================
+     Pure-JS inflate (RFC 1951 raw deflate) — no external libraries
+     ===================================================================== */
+  var INF_LEN_BASE = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+  var INF_LEN_EXT = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+  var INF_DIST_BASE = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+  var INF_DIST_EXT = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+  var INF_CL_ORDER = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+  var INF_FIXED_LIT = null, INF_FIXED_DIST = null;
+
+  function inflateRaw(src) {
+    var pos = 0, bitbuf = 0, bitcnt = 0, srcLen = src.length;
+    var out = new Uint8Array(Math.max(1024, srcLen * 3)), outLen = 0;
+    function ensure(n) {
+      if (outLen + n > out.length) {
+        var nb = new Uint8Array(Math.max(out.length * 2, outLen + n));
+        nb.set(out.subarray(0, outLen));
+        out = nb;
+      }
+    }
+    function bits(n) {
+      while (bitcnt < n) {
+        if (pos >= srcLen) throw new Error('압축 데이터가 중간에 끝났어요');
+        bitbuf |= src[pos++] << bitcnt;
+        bitcnt += 8;
+      }
+      var v = bitbuf & ((1 << n) - 1);
+      bitbuf >>>= n;
+      bitcnt -= n;
+      return v;
+    }
+    function buildHuff(lengths, count) {
+      var maxBits = 0, i;
+      for (i = 0; i < count; i++) if (lengths[i] > maxBits) maxBits = lengths[i];
+      var blCount = new Array(maxBits + 1);
+      for (i = 0; i <= maxBits; i++) blCount[i] = 0;
+      for (i = 0; i < count; i++) if (lengths[i]) blCount[lengths[i]]++;
+      var nextCode = new Array(maxBits + 1);
+      var code = 0;
+      for (i = 1; i <= maxBits; i++) { code = (code + blCount[i - 1]) << 1; nextCode[i] = code; }
+      var tables = [];
+      for (i = 0; i <= maxBits; i++) { var t = new Int32Array(1 << i); t.fill(-1); tables.push(t); }
+      for (i = 0; i < count; i++) {
+        var len = lengths[i];
+        if (!len) continue;
+        tables[len][nextCode[len]++] = i;
+      }
+      return { maxBits: maxBits, tables: tables };
+    }
+    function decodeSym(h) {
+      var code = 0;
+      for (var len = 1; len <= h.maxBits; len++) {
+        code = (code << 1) | bits(1);
+        var s = h.tables[len][code];
+        if (s !== -1) return s;
+      }
+      throw new Error('허프만 코드 오류');
+    }
+    function fixedTables() {
+      if (!INF_FIXED_LIT) {
+        var ll = new Uint8Array(288), i;
+        for (i = 0; i < 144; i++) ll[i] = 8;
+        for (i = 144; i < 256; i++) ll[i] = 9;
+        for (i = 256; i < 280; i++) ll[i] = 7;
+        for (i = 280; i < 288; i++) ll[i] = 8;
+        INF_FIXED_LIT = buildHuff(ll, 288);
+        var dl = new Uint8Array(32);
+        for (i = 0; i < 32; i++) dl[i] = 5;
+        INF_FIXED_DIST = buildHuff(dl, 32);
+      }
+      return { lit: INF_FIXED_LIT, dist: INF_FIXED_DIST };
+    }
+    var done = false;
+    while (!done) {
+      var bfinal = bits(1);
+      var btype = bits(2);
+      if (btype === 0) {
+        bitbuf = 0; bitcnt = 0;
+        if (pos + 4 > srcLen) throw new Error('압축 데이터가 중간에 끝났어요');
+        var slen = src[pos] | (src[pos + 1] << 8);
+        var nlen = src[pos + 2] | (src[pos + 3] << 8);
+        pos += 4;
+        if (((slen ^ 0xFFFF) & 0xFFFF) !== nlen) throw new Error('저장 블록 길이 오류');
+        ensure(slen);
+        for (var si = 0; si < slen; si++) out[outLen++] = src[pos++];
+      } else if (btype === 1 || btype === 2) {
+        var litH, distH;
+        if (btype === 1) {
+          var ft = fixedTables(); litH = ft.lit; distH = ft.dist;
+        } else {
+          var hlit = bits(5) + 257, hdist = bits(5) + 1, hclen = bits(4) + 4;
+          var clLens = new Uint8Array(19);
+          for (var ci = 0; ci < hclen; ci++) clLens[INF_CL_ORDER[ci]] = bits(3);
+          var clH = buildHuff(clLens, 19);
+          var lens = new Uint8Array(hlit + hdist);
+          var li = 0, totalLens = hlit + hdist;
+          while (li < totalLens) {
+            var sym = decodeSym(clH);
+            if (sym < 16) { lens[li++] = sym; }
+            else if (sym === 16) {
+              if (li === 0) throw new Error('반복 길이 오류');
+              var prev = lens[li - 1], rep = 3 + bits(2);
+              while (rep-- > 0 && li < totalLens) lens[li++] = prev;
+            } else if (sym === 17) {
+              var rep2 = 3 + bits(3);
+              while (rep2-- > 0 && li < totalLens) lens[li++] = 0;
+            } else {
+              var rep3 = 11 + bits(7);
+              while (rep3-- > 0 && li < totalLens) lens[li++] = 0;
+            }
+          }
+          litH = buildHuff(lens, hlit);
+          var dlen = new Uint8Array(hdist);
+          for (var di = 0; di < hdist; di++) dlen[di] = lens[hlit + di];
+          distH = buildHuff(dlen, hdist);
+        }
+        for (;;) {
+          var s2 = decodeSym(litH);
+          if (s2 < 256) { ensure(1); out[outLen++] = s2; }
+          else if (s2 === 256) break;
+          else {
+            var lc = s2 - 257;
+            if (lc >= 29) throw new Error('길이 코드 오류');
+            var length = INF_LEN_BASE[lc] + bits(INF_LEN_EXT[lc]);
+            var dc = decodeSym(distH);
+            if (dc >= 30) throw new Error('거리 코드 오류');
+            var dist = INF_DIST_BASE[dc] + bits(INF_DIST_EXT[dc]);
+            if (dist > outLen) throw new Error('참조 거리 오류');
+            ensure(length);
+            for (var k = 0; k < length; k++) { out[outLen] = out[outLen - dist]; outLen++; }
+          }
+        }
+      } else {
+        throw new Error('지원하지 않는 압축 블록');
+      }
+      if (bfinal) done = true;
+    }
+    return out.subarray(0, outLen);
+  }
+
+  /* ---------- minimal ZIP reader (central directory) ---------- */
+  function asciiFromBytes(u8) {
+    var s = '';
+    for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+    return s;
+  }
+  function unzip(u8) {
+    if (!(u8.length >= 22)) throw new Error('ZIP 파일이 너무 짧아요');
+    var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    function u16(o) { return dv.getUint16(o, true); }
+    function u32(o) { return dv.getUint32(o, true); }
+    var eocd = -1;
+    var low = Math.max(0, u8.length - 65557);
+    for (var i = u8.length - 22; i >= low; i--) {
+      if (u8[i] === 0x50 && u8[i + 1] === 0x4b && u8[i + 2] === 0x05 && u8[i + 3] === 0x06) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('ZIP 구조를 찾지 못했어요 (xlsx 파일이 맞나요?)');
+    var count = u16(eocd + 10);
+    var cdOff = u32(eocd + 16);
+    var files = {};
+    var p = cdOff;
+    for (var n = 0; n < count; n++) {
+      if (p + 46 > u8.length || u32(p) !== 0x02014b50) break;
+      var method = u16(p + 10);
+      var csize = u32(p + 20);
+      var usize = u32(p + 24);
+      var nameLen = u16(p + 28), extraLen = u16(p + 30), commentLen = u16(p + 32);
+      var localOff = u32(p + 42);
+      var name = asciiFromBytes(u8.subarray(p + 46, p + 46 + nameLen));
+      p += 46 + nameLen + extraLen + commentLen;
+      if (!name || name.charAt(name.length - 1) === '/') continue;
+      if (localOff + 30 > u8.length || u32(localOff) !== 0x04034b50) continue;
+      var lNameLen = u16(localOff + 26), lExtraLen = u16(localOff + 28);
+      var dataStart = localOff + 30 + lNameLen + lExtraLen;
+      var comp = u8.subarray(dataStart, dataStart + csize);
+      var bytes;
+      try {
+        if (method === 0) bytes = comp;
+        else if (method === 8) bytes = inflateRaw(comp);
+        else continue;
+      } catch (e) { continue; }
+      files[name] = bytes;
+    }
+    return files;
+  }
+
+  /* ---------- tiny XML support (DOMParser, with regex fallback) ---------- */
+  function decodeXmlEntities(s) {
+    return String(s).replace(/&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);/g, function (m, e) {
+      if (e === 'amp') return '&';
+      if (e === 'lt') return '<';
+      if (e === 'gt') return '>';
+      if (e === 'quot') return '"';
+      if (e === 'apos') return "'";
+      if (e.charAt(1) === 'x' || e.charAt(1) === 'X') return String.fromCharCode(parseInt(e.slice(2), 16));
+      return String.fromCharCode(parseInt(e.slice(1), 10));
+    });
+  }
+  function makeMiniEl(name) {
+    var local = name.indexOf(':') >= 0 ? name.split(':').pop() : name;
+    var node = { nodeType: 1, nodeName: name, localName: local, attrs: {}, children: [], _text: '' };
+    Object.defineProperty(node, 'textContent', {
+      get: function () {
+        var s = this._text;
+        for (var i = 0; i < this.children.length; i++) s += this.children[i].textContent;
+        return s;
+      }
+    });
+    node.getAttribute = function (k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; };
+    node.getElementsByTagName = function (n) {
+      var out = [];
+      (function walk(e) {
+        for (var i = 0; i < e.children.length; i++) {
+          var c = e.children[i];
+          if (c.localName === n || c.nodeName === n) out.push(c);
+          walk(c);
+        }
+      })(this);
+      return out;
+    };
+    return node;
+  }
+  function miniXmlParse(src) {
+    src = String(src).replace(/^\uFEFF/, '');
+    var doc = { nodeType: 9, nodeName: '#document', children: [], _text: '' };
+    Object.defineProperty(doc, 'textContent', { get: function () { return ''; } });
+    doc.getElementsByTagName = function (n) {
+      var out = [];
+      (function walk(e) {
+        for (var i = 0; i < e.children.length; i++) {
+          var c = e.children[i];
+          if (c.localName === n || c.nodeName === n) out.push(c);
+          walk(c);
+        }
+      })(this);
+      return out;
+    };
+    var stack = [doc];
+    var re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[([\s\S]*?)\]\]>|<!DOCTYPE[^>]*>|<\/\s*([^\s>]+)\s*>|<\s*([^\s>\/]+)((?:\s+[^\s=\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>|([^<]+)/g;
+    var m;
+    while ((m = re.exec(src))) {
+      var cur = stack[stack.length - 1];
+      if (m[1] !== undefined) { cur._text += m[1]; continue; }
+      if (m[2] !== undefined) {
+        for (var i = stack.length - 1; i > 0; i--) {
+          if (stack[i].nodeName === m[2] || stack[i].localName === m[2]) { stack.length = i; break; }
+        }
+        continue;
+      }
+      if (m[3] !== undefined) {
+        var node = makeMiniEl(m[3]);
+        var attrStr = m[4] || '';
+        var are = /([^\s=\/]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g, am;
+        while ((am = are.exec(attrStr))) {
+          var av = am[2] !== undefined ? am[2] : (am[3] !== undefined ? am[3] : am[4]);
+          node.attrs[am[1]] = decodeXmlEntities(av);
+        }
+        cur.children.push(node);
+        if (m[5] !== '/') stack.push(node);
+        continue;
+      }
+      if (m[6] !== undefined) { cur._text += decodeXmlEntities(m[6]); }
+    }
+    doc.documentElement = doc.children[0] || null;
+    return doc;
+  }
+  function parseXml(text) {
+    if (typeof DOMParser !== 'undefined') {
+      var doc = new DOMParser().parseFromString(text, 'application/xml');
+      var pe = doc.getElementsByTagNameNS ? doc.getElementsByTagNameNS('*', 'parsererror') : doc.getElementsByTagName('parsererror');
+      if (!pe || !pe.length) return doc;
+    }
+    return miniXmlParse(text);
+  }
+  function xmlEls(node, name) {
+    if (!node) return [];
+    if (typeof node.getElementsByTagNameNS === 'function') {
+      var ns = node.getElementsByTagNameNS('*', name);
+      var arr = [];
+      for (var i = 0; i < ns.length; i++) arr.push(ns[i]);
+      return arr;
+    }
+    return node.getElementsByTagName ? node.getElementsByTagName(name) : [];
+  }
+  function xmlAttr(node, name) {
+    if (!node) return '';
+    if (typeof node.getAttribute === 'function') {
+      var v = node.getAttribute(name);
+      if (v !== null && v !== undefined) return v;
+    }
+    if (node.attrs) {
+      if (Object.prototype.hasOwnProperty.call(node.attrs, name)) return node.attrs[name];
+      for (var k in node.attrs) { if (k.split(':').pop() === name) return node.attrs[k]; }
+    }
+    if (node.attributes && node.attributes.length) {
+      for (var i = 0; i < node.attributes.length; i++) {
+        var a = node.attributes[i];
+        if (a.localName === name || a.name === name || a.name.split(':').pop() === name) return a.value;
+      }
+    }
+    return '';
+  }
+  function xmlText(node) { return node && typeof node.textContent === 'string' ? node.textContent : ''; }
+
+  /* ---------- UTF-8 bytes → string ---------- */
+  function bytesToUtf8(u8) {
+    var out = '', chunk = [], i = 0, len = u8.length;
+    while (i < len) {
+      var c = u8[i++];
+      if (c < 0x80) chunk.push(c);
+      else if (c < 0xE0) { chunk.push(((c & 0x1F) << 6) | (u8[i++] & 0x3F)); }
+      else if (c < 0xF0) {
+        var c2 = u8[i++], c3 = u8[i++];
+        chunk.push(((c & 0x0F) << 12) | ((c2 & 0x3F) << 6) | (c3 & 0x3F));
+      } else {
+        var d2 = u8[i++], d3 = u8[i++], d4 = u8[i++];
+        var cp = (((c & 7) << 18) | ((d2 & 0x3F) << 12) | ((d3 & 0x3F) << 6) | (d4 & 0x3F)) - 0x10000;
+        chunk.push(0xD800 + (cp >> 10), 0xDC00 + (cp & 0x3FF));
+      }
+      if (chunk.length > 8000) { out += String.fromCharCode.apply(null, chunk); chunk = []; }
+    }
+    if (chunk.length) out += String.fromCharCode.apply(null, chunk);
+    return out;
+  }
+
+  /* ---------- XLSX reader ---------- */
+  function colFromRef(ref) {
+    var letters = String(ref).replace(/[^A-Za-z]/g, '').toUpperCase();
+    var n = 0;
+    for (var i = 0; i < letters.length; i++) n = n * 26 + (letters.charCodeAt(i) - 64);
+    return Math.max(0, n - 1);
+  }
+  function excelDateToStr(n) {
+    if (!isFinite(n) || n <= 0 || n > 2958465) return String(n);
+    var ms = Math.round((n - 25569) * 86400000);
+    var d = new Date(ms);
+    return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
+  }
+  function isBuiltinDateFormat(id) {
+    return (id >= 14 && id <= 22) || (id >= 27 && id <= 36) || (id >= 45 && id <= 47) || (id >= 50 && id <= 58) || (id >= 71 && id <= 81);
+  }
+  function isDateFormatCode(code) {
+    var clean = String(code || '').replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, '').replace(/\\./g, '');
+    return /[ymdhs]/i.test(clean);
+  }
+
+  function readXlsx(u8) {
+    var files = unzip(u8);
+    function getText(name) { var b = files[name]; return b ? bytesToUtf8(b) : null; }
+
+    var shared = [];
+    var ssTxt = getText('xl/sharedStrings.xml');
+    if (ssTxt) {
+      var ssDoc = parseXml(ssTxt);
+      var sis = xmlEls(ssDoc, 'si');
+      for (var i = 0; i < sis.length; i++) shared.push(xmlText(sis[i]));
+    }
+
+    var dateXfs = {};
+    var stTxt = getText('xl/styles.xml');
+    if (stTxt) {
+      try {
+        var stDoc = parseXml(stTxt);
+        var customDate = {};
+        var numFmts = xmlEls(stDoc, 'numFmt');
+        for (var nf = 0; nf < numFmts.length; nf++) {
+          var nid0 = parseInt(xmlAttr(numFmts[nf], 'numFmtId'), 10);
+          if (isDateFormatCode(xmlAttr(numFmts[nf], 'formatCode'))) customDate[nid0] = true;
+        }
+        var cellXfs = xmlEls(stDoc, 'cellXfs');
+        if (cellXfs.length) {
+          var xfs = xmlEls(cellXfs[0], 'xf');
+          for (var xj = 0; xj < xfs.length; xj++) {
+            var nid = parseInt(xmlAttr(xfs[xj], 'numFmtId') || '0', 10);
+            if (isBuiltinDateFormat(nid) || customDate[nid]) dateXfs[xj] = true;
+          }
+        }
+      } catch (e) { /* styles are optional */ }
+    }
+
+    var sheetPath = 'xl/worksheets/sheet1.xml';
+    var wbTxt = getText('xl/workbook.xml');
+    var relsTxt = getText('xl/_rels/workbook.xml.rels');
+    if (wbTxt && relsTxt) {
+      try {
+        var wbDoc = parseXml(wbTxt), relDoc = parseXml(relsTxt);
+        var sheetEls = xmlEls(wbDoc, 'sheet');
+        var relEls = xmlEls(relDoc, 'Relationship');
+        var rid = sheetEls.length ? (xmlAttr(sheetEls[0], 'r:id') || xmlAttr(sheetEls[0], 'id')) : '';
+        var target = '';
+        for (var rk = 0; rk < relEls.length; rk++) {
+          if (xmlAttr(relEls[rk], 'Id') === rid) { target = xmlAttr(relEls[rk], 'Target'); break; }
+        }
+        if (target) {
+          target = target.replace(/^\/+/, '');
+          var cand = target.indexOf('xl/') === 0 ? target : ('xl/' + target.replace(/^\.\//, ''));
+          cand = cand.replace(/\/\.\//g, '/').replace(/xl\/\.\.\//g, '');
+          if (files[cand]) sheetPath = cand;
+        }
+      } catch (e) { /* fall through to default sheet path */ }
+    }
+    if (!files[sheetPath]) {
+      var keys = Object.keys(files);
+      for (var q = 0; q < keys.length; q++) {
+        if (/^xl\/worksheets\/sheet\d+\.xml$/.test(keys[q])) { sheetPath = keys[q]; break; }
+      }
+    }
+    var shTxt = getText(sheetPath);
+    if (!shTxt) throw new Error('시트 XML을 찾지 못했어요');
+
+    var shDoc = parseXml(shTxt);
+    var rowEls = xmlEls(shDoc, 'row');
+    var rows = [];
+    for (var r = 0; r < rowEls.length; r++) {
+      var cells = xmlEls(rowEls[r], 'c');
+      var arr = [];
+      var autoCol = 0;
+      for (var c = 0; c < cells.length; c++) {
+        var cell = cells[c];
+        var ref = xmlAttr(cell, 'r');
+        var col = ref ? colFromRef(ref) : autoCol;
+        autoCol = col + 1;
+        var t = xmlAttr(cell, 't') || 'n';
+        var val = '';
+        if (t === 'inlineStr') {
+          var isEl = xmlEls(cell, 'is');
+          val = isEl.length ? xmlText(isEl[0]) : xmlText(cell);
+        } else {
+          var vEl = xmlEls(cell, 'v');
+          var raw = vEl.length ? xmlText(vEl[0]) : '';
+          if (t === 's') {
+            var idx = parseInt(raw, 10);
+            val = (idx >= 0 && idx < shared.length) ? shared[idx] : '';
+          } else if (t === 'b') {
+            val = raw === '1' ? 'TRUE' : 'FALSE';
+          } else if (t === 'str' || t === 'e') {
+            val = raw;
+          } else if (raw === '') {
+            val = '';
+          } else {
+            var sIdx = parseInt(xmlAttr(cell, 's') || '-1', 10);
+            if (dateXfs[sIdx] && isFinite(Number(raw))) val = excelDateToStr(Number(raw));
+            else val = raw;
+          }
+        }
+        while (arr.length < col) arr.push('');
+        arr[col] = val;
+      }
+      for (var z = 0; z < arr.length; z++) if (arr[z] === undefined) arr[z] = '';
+      rows.push(arr);
+    }
+    while (rows.length && isBlankRow(rows[rows.length - 1])) rows.pop();
+    return rows;
+  }
+
+  /* =====================================================================
+     Delimited text (CSV/TSV) parser
+     ===================================================================== */
+  function parseDelimited(text) {
+    text = String(text === null || text === undefined ? '' : text).replace(/^\uFEFF/, '');
+    if (!text.trim()) return [];
+    var sampleLines = text.split(/\r\n|\n|\r/).slice(0, 8);
+    function countOutside(s, ch) {
+      var c = 0, inQ = false;
+      for (var i = 0; i < s.length; i++) {
+        var x = s.charAt(i);
+        if (x === '"') inQ = !inQ;
+        else if (!inQ && x === ch) c++;
+      }
+      return c;
+    }
+    var tabScore = 0, commaScore = 0, semiScore = 0, lines = 0;
+    for (var li = 0; li < sampleLines.length; li++) {
+      var ln = sampleLines[li];
+      if (!ln.trim()) continue;
+      lines++;
+      tabScore += countOutside(ln, '\t');
+      commaScore += countOutside(ln, ',');
+      semiScore += countOutside(ln, ';');
+    }
+    var delim = '\t';
+    if (commaScore > tabScore && commaScore >= semiScore) delim = ',';
+    else if (semiScore > tabScore && semiScore > commaScore) delim = ';';
+
+    var rows = [], row = [], cell = '', inQ = false, i = 0, n = text.length;
+    function endRow() { row.push(cell.trim()); cell = ''; rows.push(row); row = []; }
+    while (i < n) {
+      var ch = text.charAt(i);
+      if (inQ) {
+        if (ch === '"') {
+          if (text.charAt(i + 1) === '"') { cell += '"'; i += 2; continue; }
+          inQ = false; i++; continue;
+        }
+        cell += ch; i++; continue;
+      }
+      if (ch === '"' && cell === '') { inQ = true; i++; continue; }
+      if (ch === delim) { row.push(cell.trim()); cell = ''; i++; continue; }
+      if (ch === '\r') {
+        endRow();
+        if (text.charAt(i + 1) === '\n') i += 2; else i++;
+        continue;
+      }
+      if (ch === '\n') { endRow(); i++; continue; }
+      cell += ch; i++;
+    }
+    if (cell !== '' || row.length) endRow();
+    while (rows.length && isBlankRow(rows[rows.length - 1])) rows.pop();
+    return rows;
+  }
+
+  /* =====================================================================
+     Platform column recognition
+     ===================================================================== */
+  function normHead(h) {
+    return String(h === null || h === undefined ? '' : h).replace(/^\uFEFF/, '').replace(/[\s_]+/g, '').toLowerCase();
+  }
+  var SMART_ALIASES = {
+    orderNo: ['주문번호'],
+    productOrderNo: ['상품주문번호'],
+    kind: ['구분'],
+    product: ['상품명'],
+    settleStatus: ['정산상태'],
+    settle: ['정산예정금액'],
+    gross: ['결제금액'],
+    payFee: ['결제수수료'],
+    salesFee: ['매출연동수수료'],
+    settleDue: ['정산예정일'],
+    settledAt: ['정산완료일'],
+    baseDate: ['정산기준일'],
+    taxDate: ['세금신고기준일'],
+    sellerCode: ['판매자상품코드'],
+    qty: ['수량', '구매수량'],
+    adjAmt: ['주문후변동금액']
+  };
+  var COUPANG_ALIASES = {
+    settleType: ['정산유형', '정산구분'],
+    date: ['매출인식일', '구매확정일', '결제완료일', '주문일', '주문일시', '결제일', '정산일'],
+    orderNo: ['주문번호', '주문id'],
+    lineNo: ['상세주문번호', '상세주문id', '주문상세번호'],
+    optionId: ['옵션id', '옵션번호'],
+    productId: ['상품id', '등록상품id', '노출상품id'],
+    product: ['상품명', '옵션명', '노출상품명'],
+    qty: ['수량', '판매수량', '주문수량'],
+    gross: ['판매액', '매출금액', '결제금액', '판매금액'],
+    feeSales: ['판매수수료', '수수료'],
+    feeVat: ['수수료부가세', '판매수수료vat', '수수료vat'],
+    ship: ['배송비'],
+    shipFee: ['배송비수수료'],
+    discount: ['할인쿠폰', '즉시할인쿠폰', '다운로드쿠폰', '판매자부담쿠폰', '판매자할인', '쿠폰할인', '할인금액'],
+    settle: ['정산대상액', '정산금액', '정산대상금액', '정산금'],
+    serviceFee: ['판매자서비스이용료', '서비스이용료'],
+    adjust: ['정산차감'],
+    prevReceivable: ['전주채권']
+  };
+
+  function buildAliasIndex(aliases) {
+    var idx = {};
+    for (var f in aliases) {
+      if (!Object.prototype.hasOwnProperty.call(aliases, f)) continue;
+      for (var i = 0; i < aliases[f].length; i++) {
+        var key = aliases[f][i];
+        if (idx[key] === undefined) idx[key] = f;
+      }
+    }
+    return idx;
+  }
+  var SMART_INDEX = buildAliasIndex(SMART_ALIASES);
+  var COUPANG_INDEX = buildAliasIndex(COUPANG_ALIASES);
+
+  function containsFallback(platform, norm) {
+    if (platform === 'smartstore') {
+      if (norm.indexOf('정산예정금액') !== -1) return 'settle';
+      if (norm === '수량' || norm === '구매수량') return 'qty';
+      return null;
+    }
+    if (platform === 'coupang') {
+      if (norm.indexOf('수수료부가세') !== -1) return 'feeVat';
+      if (norm.indexOf('배송비수수료') !== -1) return 'shipFee';
+      if (norm.indexOf('배송비') !== -1) return 'ship';
+      if (norm.indexOf('정산대상액') !== -1) return 'settle';
+      if (norm.indexOf('판매수수료') !== -1) return 'feeSales';
+      if (norm.indexOf('할인') !== -1 && norm.indexOf('쿠폰') !== -1) return 'discount';
+      if (norm.indexOf('상품명') !== -1) return 'product';
+      if (norm.indexOf('매출금액') !== -1 || norm.indexOf('판매액') !== -1) return 'gross';
+      if (/(1차|2차|지급액|회차|차수)/.test(norm) && norm.indexOf('정산금') !== -1) return null;
+      if (norm.indexOf('정산금') !== -1) return 'settle';
+      if (norm.indexOf('수수료') !== -1) return 'feeSales';
+      return null;
+    }
+    return null;
+  }
+
+  function mapHeaders(headers, platform) {
+    var index = platform === 'smartstore' ? SMART_INDEX : COUPANG_INDEX;
+    var map = {};
+    var usedCols = {};
+    var i, h, n;
+    for (i = 0; i < headers.length; i++) {
+      n = normHead(headers[i]);
+      if (!n) continue;
+      if (index[n] !== undefined && map[index[n]] === undefined) {
+        map[index[n]] = { idx: i, header: String(headers[i]).trim() };
+        usedCols[i] = true;
+      }
+    }
+    for (i = 0; i < headers.length; i++) {
+      if (usedCols[i]) continue;
+      n = normHead(headers[i]);
+      if (!n) continue;
+      if (index[n] !== undefined) continue; // duplicate alias for an already-filled field
+      var fb = containsFallback(platform, n);
+      if (fb && map[fb] === undefined) {
+        map[fb] = { idx: i, header: String(headers[i]).trim() };
+        usedCols[i] = true;
+      }
+    }
+    return { map: map, usedCols: usedCols };
+  }
+
+  function detectPlatform(headers) {
+    var set = {};
+    for (var i = 0; i < headers.length; i++) set[normHead(headers[i])] = true;
+    function hasAny(list) { for (var j = 0; j < list.length; j++) if (set[list[j]]) return true; return false; }
+    var smartSig = hasAny(['정산예정금액', '정산상태', '매출연동수수료', '결제수수료', '정산예정일', '정산기준일', '세금신고기준일', '상품주문번호']);
+    var coupSig = hasAny(['정산대상액', '수수료부가세', '판매자서비스이용료', '정산차감', '전주채권', '정산유형', '매출인식일', '상세주문번호', '구매확정일']);
+    if (smartSig && !coupSig) return 'smartstore';
+    if (coupSig && !smartSig) return 'coupang';
+    if (smartSig && coupSig) {
+      var sc = Object.keys(mapHeaders(headers, 'smartstore').map).length;
+      var cc = Object.keys(mapHeaders(headers, 'coupang').map).length;
+      return sc >= cc ? 'smartstore' : 'coupang';
+    }
+    return 'generic';
+  }
+
+  function headerRecognizedCount(row) {
+    var smart = 0, coup = 0, legacy = 0, nonEmpty = 0;
+    for (var i = 0; i < row.length; i++) {
+      var n = normHead(row[i]);
+      if (!n) continue;
+      nonEmpty++;
+      if (SMART_INDEX[n] !== undefined) smart++;
+      if (COUPANG_INDEX[n] !== undefined) coup++;
+      if (legacyFieldFor(n)) legacy++;
+    }
+    return { smart: smart, coup: coup, legacy: legacy, count: Math.max(smart, coup, legacy), nonEmpty: nonEmpty };
+  }
+  function findHeaderRow(rows) {
+    var best = -1, bestScore = 0;
+    var limit = Math.min(rows.length, 12);
+    for (var i = 0; i < limit; i++) {
+      var r = rows[i] || [];
+      if (isBlankRow(r)) continue;
+      var s = headerRecognizedCount(r);
+      if (s.nonEmpty < 2 || s.count < 2) continue;
+      var score = s.count * 10 + Math.max(s.smart, s.coup) * 2;
+      if (score > bestScore) { bestScore = score; best = i; }
+    }
+    return best;
+  }
+
+  /* ---------- value parsers ---------- */
+  function parseMoney(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : NaN;
+    var s = String(v === null || v === undefined ? '' : v).trim();
+    if (!s) return NaN;
+    var negParen = /^\(.*\)$/.test(s);
+    if (negParen) s = s.slice(1, -1);
+    s = s.replace(/[₩원$,\s%]/g, '').replace(/[−–]/g, '-').replace(/▲/g, '-');
+    if (s === '' || s === '-' || s === '+') return NaN;
+    var n = Number(s);
+    if (!isFinite(n)) return NaN;
+    return negParen ? -Math.abs(n) : n;
+  }
+  function parseRate(v) {
+    var s = String(v === null || v === undefined ? '' : v).trim();
+    if (!s) return null;
+    var hasPct = s.indexOf('%') !== -1;
+    var n = parseMoney(s.replace(/%/g, ''));
+    if (!isFinite(n)) return null;
+    if (hasPct) return n;
+    if (n > 0 && n < 1) return n * 100;
+    return n;
+  }
+  function cellGetter(cells, map) {
+    return function (field) {
+      var e = map[field];
+      if (!e) return '';
+      var v = cells[e.idx];
+      return v === undefined || v === null ? '' : String(v).trim();
+    };
+  }
+
+  /* =====================================================================
+     SmartStore parser (건별 정산내역)
+     ===================================================================== */
+  function parseSmartstore(headers, dataRows) {
+    var mh = mapHeaders(headers, 'smartstore');
+    var map = mh.map;
+    if (!map.gross && !map.settle) {
+      return { ok: false, error: '스마트스토어 파일에서 결제금액·정산예정금액 열을 찾지 못했어요.' };
+    }
+    var hasSettle = !!map.settle;
+    var hasFees = !!(map.payFee || map.salesFee);
+    var hasStatus = !!map.settleStatus;
+    var hasKind = !!map.kind;
+
+    var stats = { product: 0, shipping: 0, adjustment: 0, cancelBefore: 0, cancelAfter: 0, unsettled: 0, skipped: 0 };
+    var consistency = { checked: 0, mismatch: 0, maxDiff: 0 };
+    var lines = [];
+
+    for (var r = 0; r < dataRows.length; r++) {
+      var cells = dataRows[r];
+      if (isBlankRow(cells)) { stats.skipped++; continue; }
+      var get = cellGetter(cells, map);
+      var kindRaw = get('kind');
+      var rawStatus = get('settleStatus');
+      var grossRaw = parseMoney(get('gross'));
+      var settleRaw = parseMoney(get('settle'));
+      var adjCol = parseMoney(get('adjAmt'));
+      var payFee = parseMoney(get('payFee'));
+      var salesFee = parseMoney(get('salesFee'));
+      var qtyRaw = parseMoney(get('qty'));
+      if (!isFinite(grossRaw) && !isFinite(settleRaw) && !isFinite(adjCol)) { stats.skipped++; continue; }
+      var smartOrderNo = get('orderNo');
+      var smartProductRaw = get('product');
+      if (/^(합계|총계|소계|합\s*계)$/.test(smartProductRaw) && !smartOrderNo) { stats.skipped++; continue; }
+      if (!smartOrderNo && !smartProductRaw && !kindRaw) { stats.skipped++; continue; }
+      var gross = isFinite(grossRaw) ? grossRaw : 0;
+      var fee = (isFinite(payFee) ? payFee : 0) + (isFinite(salesFee) ? salesFee : 0);
+      var settle;
+      if (isFinite(settleRaw)) settle = settleRaw;
+      else settle = gross - fee;
+      if (!hasFees && isFinite(settleRaw) && map.gross) fee = gross - settle;
+      if (!map.gross && isFinite(settleRaw)) gross = settle + fee;
+      var qty = isFinite(qtyRaw) && qtyRaw > 0 ? Math.round(qtyRaw) : 0;
+      var product = get('product');
+
+      var isShip = /배송비/.test(kindRaw);
+      var isAdj = !isShip && (/변동|조정|부분취소|차감/.test(kindRaw) || (!isFinite(grossRaw) && isFinite(adjCol) && adjCol !== 0));
+
+      var st = '정상', cancelKind = '';
+      if (rawStatus) {
+        if (/정산\s*후\s*취소|후\s*취소/.test(rawStatus)) { st = '취소'; cancelKind = '정산후'; }
+        else if (/정산\s*전\s*취소|취소/.test(rawStatus)) { st = '취소'; cancelKind = '정산전'; }
+      }
+      var unsettled = /미확정|예정/.test(rawStatus) && !/취소/.test(rawStatus);
+      if (st === '취소' && cancelKind === '정산후') {
+        var claw = Math.abs(settle || 0);
+        if (claw === 0) claw = Math.abs(gross - fee);
+        settle = -claw;
+      } else if (st === '취소' && cancelKind === '정산전') {
+        settle = 0;
+      }
+
+      var line = {
+        kind: isShip ? 'ship' : (isAdj ? 'adjust' : 'product'),
+        orderNo: get('orderNo'),
+        productOrderNo: get('productOrderNo'),
+        product: product,
+        qty: qty,
+        gross: gross,
+        settle: settle,
+        fee: fee,
+        discount: 0,
+        status: st,
+        cancelKind: cancelKind,
+        rawStatus: rawStatus,
+        unsettled: unsettled,
+        date: get('settleDue') || get('baseDate') || ''
+      };
+
+      if (line.kind === 'product') stats.product++;
+      else if (line.kind === 'ship') stats.shipping++;
+      else stats.adjustment++;
+      if (cancelKind === '정산전') stats.cancelBefore++;
+      if (cancelKind === '정산후') stats.cancelAfter++;
+      if (unsettled) stats.unsettled++;
+
+      if (hasSettle && hasFees && st === '정상' && line.kind !== 'adjust') {
+        var expect = gross - fee;
+        var diff = Math.abs(expect - settle);
+        if (gross !== 0 || settle !== 0) {
+          consistency.checked++;
+          if (diff > 2.5) {
+            consistency.mismatch++;
+            if (diff > consistency.maxDiff) consistency.maxDiff = diff;
+          }
+        }
+      }
+      lines.push(line);
+    }
+
+    var orders = [];
+    var byOrder = {};
+    lines.forEach(function (l, i) {
+      if (l.kind !== 'product') return;
+      var isCancel = l.status === '취소';
+      var o = {
+        id: 'sm' + i,
+        channel: CH_SMART,
+        platform: 'smartstore',
+        orderNo: l.orderNo || '',
+        lineNo: l.productOrderNo || '',
+        product: l.product || (isCancel ? '취소 상품' : '상품 (이름 없음)'),
+        qty: l.status === '정상' ? Math.max(1, l.qty || 1) : Math.max(1, l.qty || 1),
+        gross: l.gross,
+        fee: l.fee,
+        feeKnown: true,
+        feeRate: null,
+        discount: l.discount,
+        shipCost: 0,
+        settle: l.settle,
+        status: l.status,
+        cancelKind: l.cancelKind,
+        kind: 'product',
+        date: l.date,
+        rawStatus: l.rawStatus,
+        mergedShip: 0,
+        mergedAdj: 0
+      };
+      orders.push(o);
+      var key = l.orderNo || l.productOrderNo || ('row' + i);
+      if (!byOrder[key]) byOrder[key] = o;
+    });
+
+    var mergedShip = 0, mergedAdj = 0, orphanShip = 0, orphanAdj = 0;
+    lines.forEach(function (l, i) {
+      if (l.kind === 'product') return;
+      var key = l.orderNo || '';
+      var parent = key ? byOrder[key] : null;
+      if (parent && parent.status === l.status) {
+        parent.gross += l.gross;
+        parent.settle += l.settle;
+        parent.fee += l.fee;
+        if (l.kind === 'ship') { parent.mergedShip += 1; mergedShip++; }
+        else { parent.mergedAdj += 1; mergedAdj++; }
+      } else {
+        if (l.kind === 'ship') orphanShip++; else orphanAdj++;
+        var o2 = {
+          id: 'smx' + i,
+          channel: CH_SMART,
+          platform: 'smartstore',
+          orderNo: l.orderNo || '',
+          lineNo: l.productOrderNo || '',
+          product: l.product || (l.kind === 'ship' ? '배송비 (원 주문 없음)' : '주문후 변동금액 (원 주문 없음)'),
+          qty: 1,
+          gross: l.gross,
+          fee: l.fee,
+          feeKnown: true,
+          feeRate: null,
+          discount: 0,
+          shipCost: 0,
+          settle: l.settle,
+          status: l.status,
+          cancelKind: l.cancelKind,
+          kind: l.kind,
+          date: l.date,
+          rawStatus: l.rawStatus,
+          mergedShip: 0,
+          mergedAdj: 0
+        };
+        orders.push(o2);
+      }
+    });
+
+    // recognized columns
+    var recCols = [], unrecCols = [];
+    for (var h = 0; h < headers.length; h++) {
+      var nm = String(headers[h] === null || headers[h] === undefined ? '' : headers[h]).trim();
+      if (!nm) continue;
+      if (mh.usedCols[h]) recCols.push(nm); else unrecCols.push(nm);
+    }
+
+    var guards = [];
+    if (hasSettle) {
+      guards.push({
+        id: 'noDouble', label: '이중 차감 방지 ON', level: 'ok',
+        detail: '스마트스토어 정산예정금액은 결제수수료·매출연동수수료가 이미 차감된 금액이에요. 수수료 열은 내역 확인용으로만 보여주고 다시 빼지 않았어요.'
+      });
+    } else {
+      guards.push({
+        id: 'noSettle', label: '정산예정금액 열 없음', level: 'warn',
+        detail: '정산예정금액 열이 없어 결제금액 − 수수료로 정산금을 계산했어요.'
+      });
+    }
+    if (hasSettle && hasFees) {
+      if (consistency.mismatch === 0) {
+        guards.push({
+          id: 'check', label: '정산금 검증 일치 ' + consistency.checked + '건', level: 'ok',
+          detail: '결제금액 − 결제수수료 − 매출연동수수료 = 정산예정금액을 확인했어요.'
+        });
+      } else {
+        guards.push({
+          id: 'check', label: '정산금 검증 불일치 ' + consistency.mismatch + '건', level: 'warn',
+          detail: '결제금액 − 수수료와 정산예정금액이 다른 행이 ' + consistency.mismatch + '건 있어요(최대 차이 ' + groupNum(consistency.maxDiff) + '원). 정산예정금액을 그대로 썼어요.'
+        });
+      }
+    }
+    if (stats.shipping > 0) {
+      guards.push({
+        id: 'shipMerge', label: '배송비 분리 줄 병합 ' + mergedShip + '건', level: mergedShip > 0 || orphanShip === 0 ? 'ok' : 'warn',
+        detail: '구분=배송비 줄을 같은 주문번호의 상품 줄에 합쳐 상품 수량·주문 수로 세지 않았어요. 결제금액과 정산예정금액에는 그대로 반영했어요.' + (orphanShip ? ' 원 주문을 찾지 못한 배송비 줄 ' + orphanShip + '건은 따로 계산했어요.' : '')
+      });
+    }
+    if (stats.adjustment > 0) {
+      guards.push({
+        id: 'adjMerge', label: '주문후 변동금액 병합 ' + mergedAdj + '건', level: 'ok',
+        detail: '부분취소·배송비 변동 같은 주문후 변동금액을 같은 주문번호의 원 주문에 합산했어요.' + (orphanAdj ? ' 원 주문을 찾지 못한 변동 줄 ' + orphanAdj + '건은 따로 계산했어요.' : '')
+      });
+    }
+    if (stats.unsettled > 0) {
+      guards.push({
+        id: 'unsettled', label: '정산 미확정 ' + stats.unsettled + '건 포함', level: 'info',
+        detail: '정산 미확정건은 예정 금액을 기준으로 합계에 넣었어요. 정산이 확정되면 금액이 조금 바뀔 수 있어요.'
+      });
+    }
+
+    var notes = [
+      '스마트스토어 구매적립·리뷰적립은 혜택정산에서 따로 차감돼요. 건별 정산내역에는 포함되지 않아 이 계산에도 들어가지 않았어요.'
+    ];
+    if (!hasKind) notes.push('구분 열이 없어 배송비·변동금액 줄을 주문번호로 나눠 묶지 못했어요.');
+    if (!hasStatus) notes.push('정산상태 열이 없어 모든 행을 일반정산으로 봤어요.');
+
+    var diag = {
+      source: '',
+      platforms: [{
+        id: 'smartstore', name: '스마트스토어', recognized: recCols.length,
+        total: recCols.length + unrecCols.length, columns: recCols, unrecognized: unrecCols
+      }],
+      rows: {
+        product: stats.product, shipping: stats.shipping, adjustment: stats.adjustment,
+        cancelBefore: stats.cancelBefore, cancelAfter: stats.cancelAfter, unsettled: stats.unsettled,
+        orders: orders.length, skipped: stats.skipped, mergedShip: mergedShip, mergedAdj: mergedAdj
+      },
+      guards: guards,
+      notes: notes
+    };
+    return { ok: true, orders: orders, costs: {}, diag: diag };
+  }
+
+  /* =====================================================================
+     Coupang Wing parser (정산 > 매출내역 > 상세 다운로드)
+     ===================================================================== */
+  function parseCoupang(headers, dataRows) {
+    var mh = mapHeaders(headers, 'coupang');
+    var map = mh.map;
+    if (!map.gross && !map.settle) {
+      return { ok: false, error: '쿠팡 파일에서 판매액·매출금액·결제금액·정산대상액 열을 찾지 못했어요.' };
+    }
+    var hasSettle = !!map.settle;
+    var hasFeeCols = !!(map.feeSales || map.feeVat || map.shipFee || map.serviceFee || map.adjust);
+
+    var roundCols = [];
+    for (var rh = 0; rh < headers.length; rh++) {
+      var hn = normHead(headers[rh]);
+      if (!hn) continue;
+      if (/(1차|2차|지급액|회차|차수)/.test(hn)) roundCols.push(String(headers[rh]).trim());
+    }
+
+    var stats = { product: 0, shipping: 0, adjustment: 0, cancelBefore: 0, cancelAfter: 0, unsettled: 0, skipped: 0 };
+    var consistency = { checked: 0, mismatch: 0, maxDiff: 0 };
+    var orders = [];
+
+    for (var r = 0; r < dataRows.length; r++) {
+      var cells = dataRows[r];
+      if (isBlankRow(cells)) { stats.skipped++; continue; }
+      var get = cellGetter(cells, map);
+      var grossA = parseMoney(get('gross'));
+      var settleIn = parseMoney(get('settle'));
+      var shipAmt = parseMoney(get('ship'));
+      var feeSales = parseMoney(get('feeSales'));
+      var feeVat = parseMoney(get('feeVat'));
+      var shipFee = parseMoney(get('shipFee'));
+      var serviceFee = parseMoney(get('serviceFee'));
+      var adjust = parseMoney(get('adjust'));
+      var discRaw = parseMoney(get('discount'));
+      var qtyRaw = parseMoney(get('qty'));
+      if (!isFinite(grossA) && !isFinite(settleIn)) { stats.skipped++; continue; }
+      var cpOrderNo = get('orderNo');
+      var cpProduct = get('product');
+      if (/^(합계|총계|소계|합\s*계)$/.test(cpProduct) && !cpOrderNo) { stats.skipped++; continue; }
+      if (!cpOrderNo && !cpProduct && !isFinite(grossA) && !isFinite(settleIn)) { stats.skipped++; continue; }
+      if (!isFinite(grossA)) grossA = 0;
+
+      // 정산대상액(C열) = 매출금액(A열) − 판매수수료(B열) 구조: 판매수수료 계열은 정산대상액 안에 이미 반영
+      var feeCore = 0;
+      if (isFinite(feeSales)) feeCore += feeSales;
+      if (isFinite(feeVat)) feeCore += feeVat;
+      if (isFinite(shipFee)) feeCore += shipFee;
+      // 판매자서비스이용료·정산차감은 정산대상액 밖에서 지급액에서 추가로 빠지는 항목
+      var feeOther = 0;
+      if (isFinite(serviceFee)) feeOther += serviceFee;
+      if (isFinite(adjust)) feeOther += adjust;
+      var fee = feeCore + feeOther;
+      var discount = isFinite(discRaw) && discRaw !== 0 ? Math.abs(discRaw) : 0;
+      var shipIncluded = (map.ship && isFinite(shipAmt) && shipAmt > 0) ? shipAmt : 0;
+      var gross = grossA + shipIncluded;
+      var settle = isFinite(settleIn) ? (settleIn - feeOther) : (gross - discount - fee);
+      if (!map.gross && isFinite(settleIn)) gross = settleIn + discount + feeCore;
+
+      var typeS = get('settleType');
+      var status = '정상', cancelKind = '';
+      if (/취소/.test(typeS)) { status = '취소'; cancelKind = /후/.test(typeS) ? '정산후' : '정산전'; }
+      else if (/반품|환불/.test(typeS)) { status = '취소'; cancelKind = '정산후'; }
+      if (grossA < 0 || (settle < 0 && grossA <= 0)) { status = '취소'; cancelKind = '정산후'; }
+      if (status === '취소' && cancelKind === '정산후') {
+        var claw = Math.abs(settle || 0);
+        if (claw === 0) claw = Math.abs(grossA - fee);
+        settle = -claw;
+      } else if (status === '취소' && cancelKind === '정산전') {
+        settle = 0;
+      }
+      if (status === '정상' && fee < 0) fee = 0;
+
+      var qty = isFinite(qtyRaw) && qtyRaw > 0 ? Math.round(qtyRaw) : 1;
+      var product = get('product') || '상품 (이름 없음)';
+      var lineNo = get('lineNo');
+
+      if (status === '정상') stats.product++; else { stats.cancelAfter += cancelKind === '정산후' ? 1 : 0; stats.cancelBefore += cancelKind === '정산전' ? 1 : 0; }
+
+      if (hasSettle && hasFeeCols && status === '정상') {
+        var expect = gross - discount - feeCore;
+        var diff = Math.abs(expect - (settle + feeOther));
+        if (gross !== 0 || settle !== 0) {
+          consistency.checked++;
+          if (diff > 3.5) { consistency.mismatch++; if (diff > consistency.maxDiff) consistency.maxDiff = diff; }
+        }
+      }
+
+      orders.push({
+        id: 'cp' + r,
+        channel: CH_COUPANG,
+        platform: 'coupang',
+        orderNo: get('orderNo') || '',
+        lineNo: lineNo,
+        product: product,
+        qty: qty,
+        gross: gross,
+        fee: fee,
+        feeKnown: true,
+        feeRate: null,
+        discount: discount,
+        shipCost: 0,
+        settle: settle,
+        status: status,
+        cancelKind: cancelKind,
+        kind: 'product',
+        date: get('date') || '',
+        rawStatus: typeS,
+        mergedShip: 0,
+        mergedAdj: 0,
+        _grossA: grossA,
+        _settleIn: settleIn
+      });
+    }
+
+    var recCols = [], unrecCols = [];
+    for (var h = 0; h < headers.length; h++) {
+      var nm = String(headers[h] === null || headers[h] === undefined ? '' : headers[h]).trim();
+      if (!nm) continue;
+      if (mh.usedCols[h]) recCols.push(nm); else unrecCols.push(nm);
+    }
+
+    var guards = [];
+    if (hasSettle) {
+      guards.push({
+        id: 'noDouble', label: '이중 차감 방지 ON', level: 'ok',
+        detail: '쿠팡은 정산대상액(C열) = 매출금액(A열) − 판매수수료(B열) 기준 금액을 정산금으로 그대로 썼어요. 수수료를 정산대상액에서 또 빼지 않았어요.'
+      });
+    } else {
+      guards.push({
+        id: 'noSettle', label: '정산대상액 열 없음', level: 'warn',
+        detail: '정산대상액 열이 없어 매출금액 − 판매수수료·부가세·할인으로 정산대상액을 직접 계산했어요.'
+      });
+    }
+    if (roundCols.length) {
+      guards.push({
+        id: 'round', label: '쿠팡 회차 분할 경고', level: 'warn',
+        detail: hasSettle
+          ? '회차 지급액 열(' + roundCols.join(', ') + ')이 있어요. 70%/30% 나눠 지급되는 회차 금액은 합계에서 뺐고 정산대상액(C열) 기준으로 계산했어요.'
+          : '회차 지급액 열(' + roundCols.join(', ') + ')만 있고 정산대상액 열이 없어요. 회차 지급액을 모두 더하면 70%/30% 분할 지급이라 이중으로 잡혀요. 그래서 매출금액(A열) − 판매수수료(B열)로 정산대상액을 계산했어요.'
+      });
+    }
+    if (hasSettle && hasFeeCols) {
+      if (consistency.mismatch === 0) {
+        guards.push({
+          id: 'check', label: '정산금 검증 일치 ' + consistency.checked + '건', level: 'ok',
+          detail: '정산대상액 = 매출금액 − 판매수수료·수수료부가세·할인 등으로 맞아떨어지는지 확인했어요.'
+        });
+      } else {
+        guards.push({
+          id: 'check', label: '정산금 검증 불일치 ' + consistency.mismatch + '건', level: 'warn',
+          detail: '계산한 정산대상액과 파일의 정산대상액이 다른 행이 ' + consistency.mismatch + '건 있어요(최대 차이 ' + groupNum(consistency.maxDiff) + '원). 파일의 정산대상액을 그대로 썼어요.'
+        });
+      }
+    }
+
+    var notes = [];
+    if (map.ship) notes.push('배송비 열은 고객이 낸 배송비로 보고 총 결제 매출에 합산했어요(정산대상액은 파일 값을 그대로 사용).');
+    if (map.serviceFee || map.adjust) notes.push('판매자서비스이용료·정산차감은 정산대상액에서 한 번 더 빠지는 지급 차감 항목이라 정산금에서 빼고 수수료에 합산했어요.');
+    if (map.prevReceivable) notes.push('전주채권은 이월 항목이라 행별 손익 계산에서는 뺐어요.');
+    if (map.feeVat) notes.push('수수료 부가세는 플랫폼 수수료로 함께 차감돼 있어 수수료 합계에 넣었어요.');
+
+    var diag = {
+      source: '',
+      platforms: [{
+        id: 'coupang', name: '쿠팡 윙', recognized: recCols.length,
+        total: recCols.length + unrecCols.length, columns: recCols, unrecognized: unrecCols
+      }],
+      rows: {
+        product: stats.product, shipping: 0, adjustment: 0,
+        cancelBefore: stats.cancelBefore, cancelAfter: stats.cancelAfter, unsettled: 0,
+        orders: orders.length, skipped: stats.skipped, mergedShip: 0, mergedAdj: 0
+      },
+      guards: guards,
+      notes: notes
+    };
+    return { ok: true, orders: orders, costs: {}, diag: diag, roundCols: roundCols };
+  }
+
+  /* =====================================================================
+     Legacy generic table parser (v1 호환: 상품명·채널·결제금액·수수료율 …)
+     ===================================================================== */
+  function legacyFieldFor(n) {
+    if (/상품명|노출상품명|제품명|품명|^상품$|product|item/.test(n)) return 'product';
+    if (/채널|마켓|판매처|플랫폼|사이트|channel|market/.test(n)) return 'channel';
+    if (/결제금액|판매금액|매출|구매금액|주문금액|총금액|총결제|결제액|amount|sales|revenue|total/.test(n)) return 'amount';
+    if (/수수료|commission|fee/.test(n)) {
+      if (/율|%|rate/.test(n)) return 'feeRate';
+      return 'feeAmount';
+    }
+    if (/수량|개수|qty|quantity/.test(n)) return 'qty';
+    if (/쿠폰|할인|discount|coupon/.test(n)) return 'discount';
+    if (/배송비|배송료|택배|shipping|delivery/.test(n)) return 'shipping';
+    if (/상태|status|반품여부|취소여부|^반품$|^취소$/.test(n)) return 'status';
+    if (/원가|매입가|매입단가|단위원가|cost/.test(n)) return 'cost';
+    if (/^금액$|^판매가$|^단가$/.test(n)) return 'amount';
+    return null;
+  }
+  function legacyColumns(headers) {
+    var mapping = { columns: [], headers: {} };
+    for (var i = 0; i < headers.length; i++) {
+      var n = normHead(headers[i]);
+      if (!n) continue;
+      var f = legacyFieldFor(n);
+      if (f && mapping[f] === undefined) {
+        mapping[f] = i;
+        mapping.headers[f] = String(headers[i]).trim();
+        mapping.columns.push(String(headers[i]).trim());
+      }
+    }
+    return mapping;
+  }
+  function mapChannel(v) {
+    var s = String(v === null || v === undefined ? '' : v).toLowerCase();
+    if (!s) return null;
+    if (s.indexOf('쿠팡') !== -1 || s.indexOf('coupang') !== -1 || s.indexOf('wing') !== -1 || s.indexOf('윙') !== -1) return CH_COUPANG;
+    if (s.indexOf('스마트') !== -1 || s.indexOf('스토어') !== -1 || s.indexOf('네이버') !== -1 || s.indexOf('naver') !== -1 || s.indexOf('smart') !== -1) return CH_SMART;
+    return null;
+  }
+  function mapStatus(v, headerName) {
+    var s = String(v === null || v === undefined ? '' : v).trim();
+    if (/반품|환불|반송/.test(s)) return '반품';
+    if (/취소/.test(s)) return '취소';
+    if (headerName && /반품/.test(headerName) && /^(y|yes|1|o|예|true)$/i.test(s)) return '반품';
+    if (headerName && /취소/.test(headerName) && /^(y|yes|1|o|예|true)$/i.test(s)) return '취소';
+    return '정상';
+  }
+
+  function parseLegacy(headers, dataRows, textHint) {
+    var mapping = legacyColumns(headers);
+    if (mapping.amount === undefined) {
+      return { ok: false, error: '열 이름을 알아보지 못했어요. 쿠팡 윙·스마트스토어 정산 파일을 그대로 올리거나, 첫 줄에 "상품명 · 채널 · 결제금액 · 수량 · 수수료율 · 할인 · 배송비 · 상태 · 원가" 같은 머리글을 넣어 주세요.' };
+    }
+    var hint = headers.join(' ') + ' ' + (textHint || '');
+    var textIsCoupang = /쿠팡|coupang|wing|윙/i.test(hint);
+    var textIsSmart = /스마트스토어|네이버|naver/i.test(hint);
+    var guessChannel = (textIsCoupang && !textIsSmart) ? CH_COUPANG : CH_SMART;
+    var guessed = false;
+    var orders = [], costs = {}, skipped = 0;
+
+    for (var r = 0; r < dataRows.length; r++) {
+      var cells = dataRows[r];
+      if (isBlankRow(cells)) { skipped++; continue; }
+      var get = (function (mm) {
+        return function (field) {
+          var idx = mm[field];
+          if (idx === undefined || idx < 0) return '';
+          var v = cells[idx];
+          return v === undefined || v === null ? '' : String(v).trim();
+        };
+      })(mapping);
+      var amount = parseMoney(get('amount'));
+      if (!isFinite(amount) || amount <= 0) { skipped++; continue; }
+      var product = get('product') || ('상품 ' + (r + 1));
+      var qty = parseMoney(get('qty'));
+      if (!isFinite(qty) || qty <= 0) qty = 1;
+      var disc = parseMoney(get('discount'));
+      if (!isFinite(disc) || disc < 0) disc = 0;
+      var ship = parseMoney(get('shipping'));
+      if (!isFinite(ship) || ship < 0) ship = 0;
+
+      var channel = mapChannel(get('channel'));
+      if (!channel) { channel = guessChannel; guessed = true; }
+
+      var feeRate = null;
+      if (mapping.feeRate !== undefined && get('feeRate') !== '') {
+        feeRate = parseRate(get('feeRate'));
+      } else if (mapping.feeAmount !== undefined && get('feeAmount') !== '') {
+        var fa = get('feeAmount');
+        if (fa.indexOf('%') !== -1) feeRate = parseRate(fa);
+        else {
+          var faAmt = parseMoney(fa);
+          if (isFinite(faAmt) && amount > 0) feeRate = faAmt / amount * 100;
+        }
+      }
+      if (feeRate !== null && (!isFinite(feeRate) || feeRate < 0 || feeRate > 60)) feeRate = null;
+
+      var status = mapStatus(get('status'), mapping.headers.status || '');
+      var cst = parseMoney(get('cost'));
+      if (isFinite(cst) && cst > 0) costs[product] = cst;
+
+      orders.push({
+        id: 'lg' + r,
+        channel: channel,
+        platform: 'generic',
+        orderNo: '',
+        lineNo: '',
+        product: product,
+        qty: Math.max(1, Math.round(qty)),
+        gross: amount,
+        fee: 0,
+        feeKnown: false,
+        feeRate: feeRate,
+        discount: disc,
+        shipCost: ship,
+        settle: null,
+        status: status,
+        cancelKind: status === '취소' ? '정산전' : '',
+        kind: 'product',
+        date: '',
+        rawStatus: get('status'),
+        mergedShip: 0,
+        mergedAdj: 0
+      });
+    }
+    if (!orders.length) {
+      return { ok: false, error: '읽을 수 있는 주문 행이 없었어요. 금액 열에 숫자가 들어 있는지 확인해 주세요.' };
+    }
+    var recCols = mapping.columns;
+    var all = [];
+    for (var h = 0; h < headers.length; h++) { var nm = String(headers[h]).trim(); if (nm) all.push(nm); }
+    var unrec = all.filter(function (c) { return recCols.indexOf(c) === -1; });
+    var diag = {
+      source: '',
+      platforms: [{
+        id: 'generic', name: '일반 표', recognized: recCols.length, total: all.length,
+        columns: recCols, unrecognized: unrec
+      }],
+      rows: {
+        product: orders.length, shipping: 0, adjustment: 0, cancelBefore: 0, cancelAfter: 0, unsettled: 0,
+        orders: orders.length, skipped: skipped, mergedShip: 0, mergedAdj: 0
+      },
+      guards: [{
+        id: 'defaultFee', label: '기본 수수료율 자동 적용', level: 'info',
+        detail: '수수료 열이 없는 행은 설정의 채널별 기본 수수료율로 계산해요. 수수료율·수수료 열이 있으면 그 값을 써요.'
+      }],
+      notes: guessed ? ['채널 열이 없어 표 내용으로 ' + guessChannel + '로 분류했어요.'] : []
+    };
+    return { ok: true, orders: orders, costs: costs, diag: diag };
+  }
+
+  function parseRowsAuto(rows, textHint) {
+    if (!rows || !rows.length) return { ok: false, error: '내용이 비어 있어요.' };
+    var hdrIdx = findHeaderRow(rows);
+    if (hdrIdx < 0) {
+      return { ok: false, error: '머리글(열 이름) 행을 찾지 못했어요. 첫 10줄 안에 "상품명·결제금액" 또는 쿠팡 윙·스마트스토어 정산 파일의 열 이름이 있어야 해요.' };
+    }
+    var headers = (rows[hdrIdx] || []).map(function (h) { return String(h === null || h === undefined ? '' : h).trim(); });
+    var data = rows.slice(hdrIdx + 1);
+    var plat = detectPlatform(headers);
+    var res;
+    if (plat === 'smartstore') res = parseSmartstore(headers, data);
+    else if (plat === 'coupang') res = parseCoupang(headers, data);
+    else res = parseLegacy(headers, data, textHint || '');
+    if (!res.ok) return res;
+    res.headerRow = hdrIdx + 1;
+    return res;
+  }
+
+  function combineDiags(list, source) {
+    var out = { source: source || '', platforms: [], rows: { product: 0, shipping: 0, adjustment: 0, cancelBefore: 0, cancelAfter: 0, unsettled: 0, orders: 0, skipped: 0, mergedShip: 0, mergedAdj: 0 }, guards: [], notes: [] };
+    list.forEach(function (d) {
+      if (!d) return;
+      d.platforms.forEach(function (p) { out.platforms.push(p); });
+      var r = d.rows || {};
+      for (var k in out.rows) { if (r[k]) out.rows[k] += r[k]; }
+      (d.guards || []).forEach(function (g) { out.guards.push(g); });
+      (d.notes || []).forEach(function (n) { if (out.notes.indexOf(n) === -1) out.notes.push(n); });
+    });
+    return out;
+  }
+
+  function buildSample() {
+    var c = parseCoupang(SAMPLE_COUPANG.headers, SAMPLE_COUPANG.rows);
+    var s = parseSmartstore(SAMPLE_SMART.headers, SAMPLE_SMART.rows);
+    var raw = c.orders.concat(s.orders);
+    var orders = raw.map(function (o, i) { o.id = 'smp' + i; return o; }).map(normalizeOrder);
+    var diag = combineDiags([c.diag, s.diag], '샘플 데이터 · 쿠팡 윙 + 스마트스토어');
+    // 샘플의 취소(정산후)는 상품 줄 1건이 취소이므로 주문 수에서 빠지지 않게 orders 합계는 상태 기준 그대로 둔다
+    return { orders: orders, diag: diag };
+  }
+
+  /* =====================================================================
+     State / order normalization
+     ===================================================================== */
+  function validOrder(o) {
+    if (!o || typeof o.product !== 'string') return false;
+    var g = (o.gross !== undefined) ? o.gross : o.amount;
+    return typeof g === 'number' && isFinite(g);
+  }
+  function normalizeOrder(o, i) {
+    var ch = (o.channel === CH_COUPANG || o.channel === CH_SMART) ? o.channel : CH_SMART;
+    var st = (o.status === '반품' || o.status === '취소') ? o.status : '정상';
+    var platform = (o.platform === 'coupang' || o.platform === 'smartstore' || o.platform === 'generic') ? o.platform : 'generic';
+    var fr = null;
+    if (o.feeRate !== null && o.feeRate !== undefined && o.feeRate !== '' && isFinite(Number(o.feeRate))) fr = Number(o.feeRate);
+    var gross = numOr(o.gross !== undefined ? o.gross : o.amount, 0);
+    var discount = Math.max(0, numOr(o.discount, 0));
+    var fee = numOr(o.fee, 0);
+    if (fee < 0) fee = 0;
+    var feeKnown = !!o.feeKnown;
+    var settle = (o.settle === null || o.settle === undefined || o.settle === '' || !isFinite(Number(o.settle))) ? null : Number(o.settle);
+    if (!feeKnown) settle = null;
+    else if (settle === null) settle = gross - discount - fee;
+    var kind = (o.kind === 'ship' || o.kind === 'adjust' || o.kind === 'product') ? o.kind : 'product';
+    var cancelKind = (o.cancelKind === '정산후' || o.cancelKind === '정산전') ? o.cancelKind : (st === '취소' ? '정산전' : '');
+    if (st !== '취소') cancelKind = '';
+    return {
+      id: 'n' + i,
+      channel: ch,
+      platform: platform,
+      orderNo: String(o.orderNo || ''),
+      lineNo: String(o.lineNo || ''),
+      product: String(o.product || '이름 없는 상품'),
+      qty: Math.max(0, Math.round(numOr(o.qty, 1))),
+      gross: gross,
+      fee: fee,
+      feeKnown: feeKnown,
+      feeRate: fr,
+      discount: discount,
+      shipCost: Math.max(0, numOr(o.shipCost !== undefined ? o.shipCost : o.ship, 0)),
+      settle: settle,
+      status: st,
+      cancelKind: cancelKind,
+      kind: kind,
+      date: String(o.date || ''),
+      rawStatus: String(o.rawStatus || ''),
+      mergedShip: Math.max(0, Math.round(numOr(o.mergedShip, 0))),
+      mergedAdj: Math.max(0, Math.round(numOr(o.mergedAdj, 0)))
+    };
+  }
+
+  function loadState() {
+    var s = lsGet('adSpend');
+    if (s !== null && s !== '') { var a = Number(s); if (isFinite(a) && a >= 0) state.adSpend = a; }
+    var v = lsGet('vatMode');
+    if (v === 'general' || v === 'simple') state.vatMode = v;
+    var fc = lsGet('feeCoupang');
+    if (fc !== null && fc !== '' && isFinite(Number(fc)) && Number(fc) >= 0 && Number(fc) <= 50) state.feeCoupang = Number(fc);
+    var fs = lsGet('feeSmartstore');
+    if (fs !== null && fs !== '' && isFinite(Number(fs)) && Number(fs) >= 0 && Number(fs) <= 50) state.feeSmartstore = Number(fs);
+
+    var saved = null, savedDiag = null, savedLabel = '';
+    var raw = lsGet('dataset');
+    if (raw) {
+      try {
+        var data = JSON.parse(raw);
+        if (Array.isArray(data)) {
+          var arr = data.filter(validOrder);
+          if (arr.length) saved = arr.map(normalizeOrder);
+        } else if (data && data.v === 2 && Array.isArray(data.orders) && data.orders.length && data.orders.every(validOrder)) {
+          saved = data.orders.map(normalizeOrder);
+          savedDiag = data.diag || null;
+          savedLabel = data.label || '';
+        }
+      } catch (e) { saved = null; }
+    }
+    if (saved) {
+      state.orders = saved;
+      state.diag = savedDiag;
+      state.datasetLabel = savedLabel;
+    } else {
+      var smp = buildSample();
+      state.orders = smp.orders;
+      state.diag = smp.diag;
+      state.datasetLabel = '샘플';
+    }
+
+    var names = {};
+    state.orders.forEach(function (o) { names[o.product] = true; });
+    if (!saved) {
+      Object.keys(SAMPLE_COSTS).forEach(function (k) {
+        if (names[k]) state.costs[k] = SAMPLE_COSTS[k];
+      });
+    }
+    Object.keys(names).forEach(function (n) {
+      var c = lsGet('cost:' + n);
+      if (c !== null && c !== '' && isFinite(Number(c)) && Number(c) >= 0) {
+        state.costs[n] = Number(c);
+      } else if (!Object.prototype.hasOwnProperty.call(state.costs, n) && SAMPLE_COSTS[n] !== undefined && !saved) {
+        state.costs[n] = SAMPLE_COSTS[n];
+      }
+    });
+
+    try {
+      var ch = sessionStorage.getItem(PREFIX + 'channel');
+      if (ch === 'all' || ch === CH_COUPANG || ch === CH_SMART) state.channel = ch;
+    } catch (e) {}
+  }
+
+  /* =====================================================================
+     Model
+     ===================================================================== */
+  function hasCost(name) { return Object.prototype.hasOwnProperty.call(state.costs, name); }
+  function costOf(name) { return hasCost(name) ? Number(state.costs[name]) || 0 : 0; }
+  function effFee(o) {
+    if (o.feeRate !== null && o.feeRate !== undefined) return Number(o.feeRate);
+    return o.channel === CH_COUPANG ? state.feeCoupang : state.feeSmartstore;
+  }
+  function orderFee(o) {
+    if (o.feeKnown) return o.fee || 0;
+    return o.gross * effFee(o) / 100;
+  }
+  function orderSettle(o) {
+    if (o.feeKnown) return (o.settle === null || o.settle === undefined) ? (o.gross - (o.discount || 0) - (o.fee || 0)) : o.settle;
+    return o.gross - (o.discount || 0) - orderFee(o);
+  }
+
+  function computeModel() {
+    var all = state.orders;
+    var filtered = all.filter(function (o) { return state.channel === 'all' || o.channel === state.channel; });
+
+    var allActiveGross = 0;
+    all.forEach(function (o) { if (o.status === '정상') allActiveGross += o.gross; });
+    var adRate = allActiveGross > 0 ? state.adSpend / allActiveGross : 0;
+
+    var m = {
+      grossSales: 0, netSales: 0, fees: 0, discounts: 0, cogs: 0, shipLoss: 0, returnLoss: 0, clawback: 0,
+      residual: 0, adTotal: 0, netProfit: 0, margin: 0,
+      orderCount: filtered.length, activeCount: 0, normalCount: 0, returnCount: 0, cancelCount: 0,
+      cancelBefore: 0, cancelAfter: 0, unsettledCount: 0, products: [], vat: null
+    };
+    var map = {};
+    function getProd(name, channel) {
+      var p = map[name];
+      if (!p) {
+        p = {
+          product: name, channels: [], qtySold: 0, unitsReturned: 0, unitsCanceled: 0,
+          gross: 0, settle: 0, fee: 0, discount: 0, cogs: 0, shipLoss: 0, returnLoss: 0, clawback: 0,
+          ad: 0, orderCount: 0, mergedShip: 0, mergedAdj: 0
+        };
+        map[name] = p;
+      }
+      if (p.channels.indexOf(channel) === -1) p.channels.push(channel);
+      return p;
+    }
+
+    filtered.forEach(function (o) {
+      if (o.status === '정상') {
+        m.activeCount += 1;
+        m.normalCount += 1;
+        var fee = orderFee(o);
+        var settle = orderSettle(o);
+        var cogs = o.qty * costOf(o.product);
+        var ad = o.gross * adRate;
+        m.grossSales += o.gross;
+        m.netSales += settle;
+        m.fees += fee;
+        m.discounts += o.discount;
+        m.cogs += cogs;
+        m.shipLoss += o.shipCost;
+        m.adTotal += ad;
+        if (o.cancelKind === '' && o.rawStatus && /미확정/.test(o.rawStatus)) m.unsettledCount += 1;
+        var p = getProd(o.product, o.channel);
+        p.qtySold += o.qty;
+        p.gross += o.gross;
+        p.settle += settle;
+        p.fee += fee;
+        p.discount += o.discount;
+        p.cogs += cogs;
+        p.shipLoss += o.shipCost;
+        p.ad += ad;
+        p.orderCount += 1;
+        p.mergedShip += o.mergedShip || 0;
+        p.mergedAdj += o.mergedAdj || 0;
+      } else if (o.status === '반품') {
+        m.returnCount += 1;
+        var rl = (o.shipCost || 0) * 2;
+        m.returnLoss += rl;
+        var p2 = getProd(o.product, o.channel);
+        p2.returnLoss += rl;
+        p2.unitsReturned += o.qty;
+        p2.orderCount += 1;
+      } else {
+        m.cancelCount += 1;
+        var p3 = getProd(o.product, o.channel);
+        if (o.cancelKind === '정산후') {
+          m.cancelAfter += 1;
+          var claw = Math.abs(o.feeKnown ? (o.settle || 0) : 0);
+          m.clawback += claw;
+          p3.clawback += claw;
+        } else {
+          m.cancelBefore += 1;
+        }
+        p3.unitsCanceled += o.qty;
+        p3.orderCount += 1;
+      }
+    });
+
+    m.netSales -= m.clawback;
+    // 정산금과 수수료·할인 합계가 안 맞는 경우(파일마다 다른 부가 항목) 차이를 잔차로 기록
+    m.residual = (m.grossSales - m.netSales) - (m.fees + m.discounts + m.clawback);
+    if (Math.abs(m.residual) < 1) m.residual = 0;
+    m.netProfit = m.netSales - m.cogs - m.adTotal - m.shipLoss - m.returnLoss;
+    m.margin = m.netSales > 0 ? m.netProfit / m.netSales * 100 : 0;
+
+    var arr = Object.keys(map).map(function (k) {
+      var p = map[k];
+      p.netSales = p.settle - p.clawback;
+      p.loss = p.shipLoss + p.returnLoss + p.clawback;
+      p.profit = p.netSales - p.cogs - p.ad - p.shipLoss - p.returnLoss;
+      p.margin = p.netSales > 0 ? p.profit / p.netSales * 100 : 0;
+      p.unitCost = costOf(k);
+      p.costKnown = hasCost(k);
+      return p;
+    });
+    arr.sort(function (a, b) { return (b.netSales - a.netSales) || (b.gross - a.gross); });
+    m.products = arr;
+
+    if (state.vatMode === 'general') {
+      var outVat = m.netSales * 10 / 110;
+      var inVat = (m.cogs + m.fees + m.adTotal + m.shipLoss + m.returnLoss) * 10 / 110;
+      m.vat = { mode: 'general', outVat: outVat, inVat: inVat, payable: outVat - inVat };
+    } else {
+      m.vat = { mode: 'simple', rate: 15, payable: m.netSales * 0.15 * 0.10, annualSales: m.netSales * 12 };
+    }
+    return m;
+  }
+
+  /* =====================================================================
+     Render
+     ===================================================================== */
+  function render() {
+    var m = computeModel();
+    renderCounts();
+    renderKpis(m);
+    renderLeak(m);
+    renderDiag();
+    renderProducts(m);
+    renderCsvLink(m);
+  }
+
+  function renderCounts() {
+    var c = 0, s = 0;
+    state.orders.forEach(function (o) { if (o.channel === CH_COUPANG) c += 1; else s += 1; });
+    el.cntAll.textContent = state.orders.length ? String(state.orders.length) : '';
+    el.cntCoupang.textContent = c ? String(c) : '';
+    el.cntSmartstore.textContent = s ? String(s) : '';
+  }
+
+  function renderKpis(m) {
+    setWon(el.kGross, m.grossSales);
+    el.kGrossSub.textContent = '정산 실매출(수수료·할인 차감 후) ' + won(m.netSales);
+    el.kGrossSub2.textContent = '주문 ' + m.orderCount + '건 · 정상 ' + m.normalCount +
+      (m.returnCount ? ' · 반품 ' + m.returnCount : '') +
+      (m.cancelCount ? ' · 취소 ' + m.cancelCount + (m.cancelAfter ? '(정산후 ' + m.cancelAfter + ')' : '') : '');
+
+    setWon(el.kProfit, m.netProfit);
+    el.kProfit.classList.toggle('neg', m.netProfit < -0.5);
+    setTag(el.kProfitTag, statusOf({ profit: m.netProfit, margin: m.margin, netSales: m.netSales }));
+
+    if (m.netSales > 0) {
+      el.kMargin.innerHTML = fmtPctNum(m.margin) + '<span class="unit">%</span>';
+      el.kMargin.classList.toggle('neg', m.margin < -0.05);
+      el.kMarginSub.textContent = '정산 실매출 ' + won(m.netSales) + ' 중 ' + won(m.netProfit) + '이 남아요';
+    } else {
+      el.kMargin.textContent = '—';
+      el.kMargin.classList.remove('neg');
+      el.kMarginSub.textContent = '정상 주문이 없어 마진을 계산할 수 없어요';
+    }
+
+    el.vatGeneral.setAttribute('aria-pressed', state.vatMode === 'general' ? 'true' : 'false');
+    el.vatSimple.setAttribute('aria-pressed', state.vatMode === 'simple' ? 'true' : 'false');
+
+    if (m.vat.mode === 'general') {
+      setWon(el.kVat, m.vat.payable);
+      el.kVat.classList.toggle('neg', m.vat.payable < -0.5);
+      el.kVatLine1.textContent = '매출세액 ' + won(m.vat.outVat) + ' − 매입세액 공제 ' + won(m.vat.inVat);
+      el.kVatLine2.textContent = m.vat.payable < -0.5
+        ? '공제가 더 커서 환급·이월 예상이에요.'
+        : '원가·수수료·광고비·배송비를 모두 매입세액 공제 대상으로 가정했어요.';
+    } else {
+      setWon(el.kVat, m.vat.payable);
+      el.kVat.classList.remove('neg');
+      el.kVatLine1.textContent = '공급대가 ' + won(m.netSales) + ' × 부가가치율 15% × 10%';
+      if (m.vat.annualSales > 104000000) {
+        el.kVatLine2.textContent = '연 환산 매출 ' + won(m.vat.annualSales) + ' — 간이과세 기준(1억 400만원)을 넘어요. (한 달 데이터 환산)';
+      } else {
+        el.kVatLine2.textContent = '연 환산 매출 ' + won(m.vat.annualSales) + ' · 간이과세 기준(1억 400만원) 이하로 추정돼요. (한 달 데이터 환산)';
+      }
+    }
+  }
+
+  function setTag(node, st) {
+    node.className = 'tag ' + st.cls;
+    node.textContent = st.label;
+  }
+
+  function renderLeak(m) {
+    var base = m.grossSales;
+    var lossTotal = m.shipLoss + m.returnLoss + m.clawback;
+    var items = [
+      { name: '원가', v: m.cogs, color: 'var(--c-cost)' },
+      { name: '플랫폼 수수료', v: m.fees, color: 'var(--c-fee)' },
+      { name: '쿠폰·할인', v: m.discounts, color: 'var(--c-disc)' },
+      { name: '취소·반품·배송 손실', v: lossTotal, color: 'var(--c-return)' },
+      { name: '광고비', v: m.adTotal, color: 'var(--c-ad)' }
+    ];
+    if (m.residual > 1) items.push({ name: '기타 정산 차감', v: m.residual, color: 'var(--c-return)' });
+    if (base <= 0) {
+      el.leakBase.textContent = '';
+      el.leakStack.innerHTML = '';
+      el.leakBars.innerHTML = '<li class="cap">표시할 정상 주문이 없어요. 새 파일을 올리거나 샘플을 복원해 보세요.</li>';
+      el.leakInsight.textContent = '';
+      return;
+    }
+    var profit = m.netProfit;
+    var profitItem = profit >= 0
+      ? { name: '남는 순이익', v: profit, color: 'var(--c-profit)', isProfit: true }
+      : { name: '적자(비용 초과)', v: -profit, color: 'var(--red)', isProfit: true };
+
+    var all = items.concat([profitItem]);
+    var denom = 0;
+    all.forEach(function (it) { if (it.v > 0) denom += it.v; });
+    if (denom <= 0) denom = 1;
+
+    var stackHtml = '';
+    all.forEach(function (it) {
+      if (it.v <= 0) return;
+      var w = it.v / denom * 100;
+      stackHtml += '<i style="width:' + w.toFixed(2) + '%;background:' + it.color + '" title="' + it.name + ' ' + won(it.v) + '"></i>';
+    });
+    el.leakStack.innerHTML = stackHtml;
+
+    var sorted = all.slice().sort(function (a, b) { return b.v - a.v; });
+    var rows = '';
+    sorted.forEach(function (it) {
+      if (it.v <= 0 && !it.isProfit) return;
+      var w = Math.min(100, it.v / denom * 100);
+      var pctTxt;
+      if (it.isProfit && profit < 0) pctTxt = '−' + Math.abs(profit / base * 100).toFixed(1) + '%';
+      else pctTxt = (it.v / base * 100).toFixed(1) + '%';
+      rows += '<li class="bar-row">' +
+        '<div class="bar-top">' +
+          '<span class="bar-name"><i style="background:' + it.color + '"></i>' + it.name + '</span>' +
+          '<span class="bar-amt">' + won(it.v) + '<span class="bar-pct">' + pctTxt + '</span></span>' +
+        '</div>' +
+        '<div class="bar-track"><div class="bar-fill" style="width:' + w.toFixed(1) + '%;background:' + it.color + '"></div></div>' +
+      '</li>';
+    });
+    el.leakBars.innerHTML = rows;
+    el.leakBase.textContent = '총 결제 매출 ' + won(base) + ' 기준';
+
+    var costsOnly = items.slice().sort(function (a, b) { return b.v - a.v; });
+    var top = costsOnly[0];
+    var s = '가장 큰 지출은 ' + top.name + ' — 매출의 ' + (top.v / base * 100).toFixed(1) + '%(' + won(top.v) + ')예요. ';
+    if (profit < 0) s += '지금은 비용이 매출보다 ' + won(-profit) + ' 많아 적자예요.';
+    else s += '매출 1,000원당 ' + Math.round(profit / base * 1000) + '원이 남아요.';
+    if (m.discounts > 0) s += ' 쿠폰·할인이 ' + won(m.discounts) + '을 깎았어요.';
+    if (m.clawback > 0) s += ' 정산후 취소로 ' + won(m.clawback) + '이 다시 빠졌어요.';
+    if (Math.abs(m.residual) >= 1) s += ' 정산금과 수수료·할인 합계 차이 ' + won(m.residual) + '은 기타 조정으로 봤어요.';
+    el.leakInsight.textContent = s;
+  }
+
+  function renderDiag() {
+    var d = state.diag;
+    if (!el.diagCard) return;
+    if (!d || !d.platforms || !d.platforms.length) { el.diagCard.hidden = true; return; }
+    el.diagCard.hidden = false;
+    el.diagSource.textContent = d.source || '';
+
+    var chips = [];
+    var totalRec = 0, totalAll = 0;
+    d.platforms.forEach(function (p) { totalRec += p.recognized; totalAll += p.total; });
+    d.platforms.forEach(function (p) { chips.push('<span class="chip">' + esc(p.name) + '</span>'); });
+    chips.push('<span class="chip info">열 ' + totalRec + '/' + totalAll + '개 인식</span>');
+    var seen = {};
+    (d.guards || []).forEach(function (g) {
+      if (seen[g.label]) return;
+      seen[g.label] = true;
+      var cls = g.level === 'ok' ? ' ok' : (g.level === 'warn' ? ' warn' : ' info');
+      chips.push('<span class="chip' + cls + '"><i class="dot"></i>' + esc(g.label) + '</span>');
+    });
+    el.diagChips.innerHTML = chips.join('');
+
+    var html = '';
+    d.platforms.forEach(function (p) {
+      html += '<div class="diag-sec"><p class="diag-h">' + esc(p.name) + ' · 인식한 열 ' + p.recognized + '개</p><div class="col-list">';
+      (p.columns || []).forEach(function (c) { html += '<span class="col">' + esc(c) + '</span>'; });
+      (p.unrecognized || []).forEach(function (c) { html += '<span class="col unrec" title="계산에 쓰지 않은 열">' + esc(c) + '</span>'; });
+      html += '</div></div>';
+    });
+
+    var r = d.rows || {};
+    var cancelTotal = (r.cancelBefore || 0) + (r.cancelAfter || 0);
+    html += '<div class="diag-sec"><p class="diag-h">행 구성 (불러온 원본 줄 기준)</p><div class="diag-row">' +
+      '<span>상품 줄 <b>' + (r.product || 0) + '</b></span>' +
+      '<span>배송비 줄 <b>' + (r.shipping || 0) + '</b></span>' +
+      '<span>주문후 변동 <b>' + (r.adjustment || 0) + '</b></span>' +
+      '<span>취소 <b>' + cancelTotal + '</b>' + (r.cancelAfter ? ' (정산후 취소 ' + r.cancelAfter + ')' : '') + '</span>' +
+      (r.unsettled ? '<span>정산 미확정 <b>' + r.unsettled + '</b></span>' : '') +
+      '<span>→ 계산 주문 <b>' + (r.orders || 0) + '건</b></span>' +
+      (r.skipped ? '<span>건너뜀 <b>' + r.skipped + '</b></span>' : '') +
+    '</div></div>';
+
+    if (d.guards && d.guards.length) {
+      html += '<div class="diag-sec"><p class="diag-h">적용된 안전장치</p><ul class="guard-list">';
+      d.guards.forEach(function (g) {
+        var cls = g.level === 'ok' ? 'ok' : (g.level === 'warn' ? 'warn' : 'info');
+        html += '<li class="guard"><span class="gtag ' + cls + '">' + esc(g.label) + '</span><span>' + esc(g.detail) + '</span></li>';
+      });
+      html += '</ul></div>';
+    }
+    if (d.notes && d.notes.length) {
+      html += '<div class="diag-sec"><p class="diag-h">참고</p><ul class="note-list">';
+      d.notes.forEach(function (n) { html += '<li>' + esc(n) + '</li>'; });
+      html += '</ul></div>';
+    }
+    el.diagBody.innerHTML = html;
+  }
+
+  function channelBadges(chs) {
+    return chs.map(function (c) {
+      var cls = c === CH_COUPANG ? 'coupang' : 'smart';
+      return '<span class="ch-item"><i class="' + cls + '"></i>' + c + '</span>';
+    }).join('<span class="ch-sep">·</span>');
+  }
+
+  function renderProducts(m) {
+    var key = state.datasetVersion + '|' + state.channel + '|' + m.products.map(function (p) { return p.product; }).join('\u0001');
+    if (key !== lastProductKey) {
+      lastProductKey = key;
+      buildProductCards(m);
+    }
+    updateProductCards(m);
+
+    var unknown = 0;
+    m.products.forEach(function (p) { if (!p.costKnown) unknown += 1; });
+    var text = m.products.length + '개 상품';
+    if (unknown > 0) text += ' · 원가가 비어 있는 상품 ' + unknown + '개 — 단위 원가를 넣으면 정확해져요';
+    else text += ' · 단위 원가를 고치면 모든 숫자가 바로 다시 계산돼요';
+    el.productCap.textContent = text;
+  }
+
+  function buildProductCards(m) {
+    if (!m.products.length) {
+      el.productList.innerHTML = '<div class="card"><p class="cap">이 채널에 표시할 상품이 없어요. 다른 채널을 골라 보세요.</p></div>';
+      return;
+    }
+    var html = '';
+    m.products.forEach(function (p, i) {
+      var inputVal = p.costKnown ? String(Math.round(p.unitCost)) : '';
+      html += '<article class="pcard" data-idx="' + i + '">' +
+        '<div class="p-top">' +
+          '<div class="p-meta">' +
+            '<span class="ch">' + channelBadges(p.channels) + '</span>' +
+            '<h3 class="p-name">' + esc(p.product) + '</h3>' +
+            '<span class="p-count" data-f="count"></span>' +
+          '</div>' +
+          '<span class="tag" data-f="tag"></span>' +
+        '</div>' +
+        '<div class="p-grid">' +
+          '<div><span>정산 실매출</span><b data-f="netSales"></b></div>' +
+          '<div><span>플랫폼 수수료</span><b data-f="fee"></b></div>' +
+          '<div><span>쿠폰·할인</span><b data-f="discount"></b></div>' +
+          '<div><span>취소·반품·배송 손실</span><b data-f="ship"></b></div>' +
+          '<div><span>원가</span><b data-f="cogs"></b></div>' +
+          '<div><span>광고비(배분)</span><b data-f="ad"></b></div>' +
+        '</div>' +
+        '<div class="p-result">' +
+          '<div class="pr-main"><span class="pr-label">순이익</span><b class="pr-profit" data-f="profit"></b></div>' +
+          '<div class="pr-margin"><span class="pr-label">마진율</span><b data-f="margin"></b></div>' +
+        '</div>' +
+        '<div class="p-cost">' +
+          '<label for="cost-' + i + '">단위 원가</label>' +
+          '<div class="cost-box">' +
+            '<input id="cost-' + i + '" class="cost-input" data-product="' + esc(p.product) + '" type="number" inputmode="numeric" min="0" step="100" placeholder="0" value="' + inputVal + '" aria-label="' + esc(p.product) + ' 단위 원가">' +
+            '<span>원</span>' +
+          '</div>' +
+        '</div>' +
+      '</article>';
+    });
+    el.productList.innerHTML = html;
+  }
+
+  function updateProductCards(m) {
+    var cards = el.productList.querySelectorAll('.pcard');
+    if (cards.length !== m.products.length) return;
+    m.products.forEach(function (p, i) {
+      var card = cards[i];
+      function f(name) { return card.querySelector('[data-f="' + name + '"]'); }
+      var st = statusOf(p);
+      setTag(f('tag'), st);
+
+      var qtyTxt = '판매 ' + p.qtySold + '개';
+      if (p.unitsReturned) qtyTxt += ' · 반품 ' + p.unitsReturned + '개';
+      if (p.unitsCanceled) qtyTxt += ' · 취소 ' + p.unitsCanceled + '개';
+      qtyTxt += ' · 주문 ' + p.orderCount + '건';
+      if (p.mergedShip) qtyTxt += ' · 배송비 병합 ' + p.mergedShip + '건';
+      if (p.mergedAdj) qtyTxt += ' · 변동 병합 ' + p.mergedAdj + '건';
+      f('count').textContent = qtyTxt;
+
+      f('netSales').textContent = won(p.netSales);
+      f('fee').textContent = won(p.fee);
+      f('discount').textContent = won(p.discount);
+      f('ship').textContent = won(p.loss);
+      f('cogs').textContent = p.costKnown ? won(p.cogs) : '원가 미입력';
+      f('ad').textContent = won(p.ad);
+
+      var prof = f('profit');
+      prof.textContent = won(p.profit);
+      prof.classList.toggle('neg', p.profit < -0.5);
+
+      var mar = f('margin');
+      mar.textContent = p.netSales > 0 ? fmtPct(p.margin) : '—';
+      mar.classList.toggle('neg', p.netSales > 0 && p.margin < -0.05);
+
+      var inp = card.querySelector('.cost-input');
+      if (inp && document.activeElement !== inp) {
+        var v = p.costKnown ? String(Math.round(p.unitCost)) : '';
+        if (inp.value !== v) inp.value = v;
+      }
+    });
+  }
+
+  /* ---------- CSV export ---------- */
+  function csvCell(v) {
+    var s = (v === null || v === undefined) ? '' : String(v);
+    if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+  function buildCsv(m) {
+    var lines = [];
+    function row() {
+      var args = Array.prototype.slice.call(arguments);
+      lines.push(args.map(csvCell).join(','));
+    }
+    var chLabel = state.channel === 'all' ? '전체' : state.channel;
+    var vatLabel = state.vatMode === 'general' ? '일반과세' : '간이과세';
+    row('셀러 정산·마진기 정산 요약');
+    row('생성일', stamp());
+    row('조회 채널', chLabel);
+    row('과세유형', vatLabel);
+    row('');
+    row('[전체 요약]');
+    row('항목', '금액(원)');
+    row('총 결제 매출(정상 주문 결제금액)', Math.round(m.grossSales));
+    row('정산 실매출(수수료·할인 차감 후)', Math.round(m.netSales));
+    row('원가', Math.round(m.cogs));
+    row('플랫폼 수수료(정산금에 반영된 금액)', Math.round(m.fees));
+    row('쿠폰·할인', Math.round(m.discounts));
+    row('취소·반품·배송 손실', Math.round(m.shipLoss + m.returnLoss + m.clawback));
+    row('정산후 취소 차감', Math.round(m.clawback));
+    row('광고비', Math.round(m.adTotal));
+    row('순이익', Math.round(m.netProfit));
+    row('실효 마진율(%)', m.margin.toFixed(1));
+    row('예상 부가세(' + vatLabel + ')', Math.round(m.vat.payable));
+    if (state.vatMode === 'general') {
+      row('매출세액', Math.round(m.vat.outVat));
+      row('매입세액 공제', Math.round(m.vat.inVat));
+    }
+    row('');
+    row('[상품별 손익]');
+    row('상품명', '판매채널', '판매수량', '반품수량', '정산실매출', '플랫폼수수료', '쿠폰·할인', '취소·반품·배송손실', '원가', '광고비배분', '순이익', '마진율(%)', '단위원가');
+    m.products.forEach(function (p) {
+      row(
+        p.product, p.channels.join('/'), p.qtySold, p.unitsReturned,
+        Math.round(p.netSales), Math.round(p.fee), Math.round(p.discount),
+        Math.round(p.loss), Math.round(p.cogs), Math.round(p.ad),
+        Math.round(p.profit), p.netSales > 0 ? p.margin.toFixed(1) : '', Math.round(p.unitCost)
+      );
+    });
+    return lines.join('\r\n');
+  }
+  function renderCsvLink(m) {
+    var csv = '\uFEFF' + buildCsv(m);
+    var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    el.csvLink.href = url;
+    if (lastCsvUrl) { try { URL.revokeObjectURL(lastCsvUrl); } catch (e) {} }
+    lastCsvUrl = url;
+  }
+
+  /* ---------- upload / paste ---------- */
+  function decodeBuffer(buf) {
+    var u8 = new Uint8Array(buf);
+    if (typeof TextDecoder === 'undefined') {
+      return { text: bytesToUtf8(u8), encoding: 'UTF-8' };
+    }
+    if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) {
+      try { return { text: new TextDecoder('utf-8').decode(u8), encoding: 'UTF-8' }; } catch (e) {}
+    }
+    var text = '';
+    try { text = new TextDecoder('utf-8', { fatal: false }).decode(u8); } catch (e) { text = ''; }
+    var bad = (text.match(/\uFFFD/g) || []).length;
+    if (bad > 0) {
+      try {
+        var t2 = new TextDecoder('euc-kr').decode(u8);
+        if ((t2.match(/\uFFFD/g) || []).length < bad) return { text: t2, encoding: 'EUC-KR' };
+      } catch (e) {}
+    }
+    return { text: text, encoding: 'UTF-8' };
+  }
+
+  function setStatus(msg, cls) {
+    el.dataStatus.textContent = msg || '';
+    el.dataStatus.className = 'status' + (cls ? ' ' + cls : '');
+  }
+
+  function commitDataset(res, label) {
+    state.orders = res.orders.map(normalizeOrder);
+    state.diag = res.diag || null;
+    if (state.diag) state.diag.source = label || state.diag.source || '';
+    state.datasetLabel = label || '';
+    state.datasetVersion += 1;
+    Object.keys(res.costs || {}).forEach(function (name) {
+      state.costs[name] = res.costs[name];
+      persist('cost:' + name, String(res.costs[name]));
+    });
+    persist('dataset', JSON.stringify({ v: 2, orders: state.orders, diag: state.diag, label: state.datasetLabel }));
+
+    var msg = state.orders.length + '건 계산해요';
+    var r = (state.diag && state.diag.rows) || {};
+    if (r.mergedShip) msg += ' · 배송비 줄 ' + r.mergedShip + '건 병합';
+    if (r.mergedAdj) msg += ' · 주문후 변동 ' + r.mergedAdj + '건 병합';
+    var cc = (r.cancelBefore || 0) + (r.cancelAfter || 0);
+    if (cc) msg += ' · 취소 ' + cc + '건 반영';
+    if (label) msg += ' (' + label + ')';
+    setStatus(msg, 'ok');
+  }
+
+  function applyRows(rows, label, textHint) {
+    var res;
+    try { res = parseRowsAuto(rows, textHint); }
+    catch (e) { setStatus('표를 해석하는 중 문제가 생겼어요: ' + (e && e.message ? e.message : e), 'err'); return; }
+    if (!res.ok) { setStatus(res.error, 'err'); return; }
+    commitDataset(res, label);
+    render();
+  }
+
+  function applyText(text, label) {
+    if (!text || !String(text).trim()) { setStatus('붙여넣은 내용이 없어요. 엑셀에서 표를 복사해 붙여넣어 주세요.', 'err'); return; }
+    var rows = parseDelimited(text);
+    applyRows(rows, label, String(text).slice(0, 3000));
+  }
+
+  function readFile(f) {
+    var name = f.name || '파일';
+    var mExt = name.match(/\.([a-z0-9]+)$/i);
+    var ext = mExt ? mExt[1].toLowerCase() : '';
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var buf = reader.result;
+        var u8 = new Uint8Array(buf);
+        if (ext === 'xlsx') {
+          if (!(u8.length >= 4 && u8[0] === 0x50 && u8[1] === 0x4b)) {
+            setStatus('이 .xlsx 파일을 열지 못했어요. 엑셀에서 .xlsx 또는 CSV UTF-8로 다시 저장해 주세요.', 'err');
+            return;
+          }
+          var rows = readXlsx(u8);
+          applyRows(rows, name + ' · XLSX', '');
+        } else if (ext === 'xls') {
+          setStatus('구형 .xls 파일은 지원하지 않아요. 엑셀에서 .xlsx 또는 CSV로 저장한 뒤 올려주세요.', 'err');
+        } else {
+          var dec = decodeBuffer(buf);
+          var rows2 = parseDelimited(dec.text);
+          applyRows(rows2, name + ' · ' + dec.encoding, dec.text.slice(0, 3000));
+        }
+      } catch (e) {
+        setStatus('파일을 해석하지 못했어요: ' + (e && e.message ? e.message : e) + ' — .xlsx 또는 CSV(UTF-8)로 다시 저장해 보세요.', 'err');
+      }
+    };
+    reader.onerror = function () { setStatus('파일을 읽지 못했어요. 다시 시도해 주세요.', 'err'); };
+    reader.readAsArrayBuffer(f);
+  }
+
+  /* ---------- events ---------- */
+  function bindEvents() {
+    el.tabs.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var ch = btn.getAttribute('data-channel');
+        state.channel = ch;
+        try { sessionStorage.setItem(PREFIX + 'channel', ch); } catch (e) {}
+        el.tabs.forEach(function (b) { b.setAttribute('aria-selected', b === btn ? 'true' : 'false'); });
+        render();
+      });
+    });
+
+    el.adSpend.addEventListener('input', function () {
+      if (el.adSpend.value === '') { state.adSpend = 0; render(); return; }
+      var v = Number(el.adSpend.value);
+      if (!isFinite(v) || v < 0) return;
+      state.adSpend = v;
+      persist('adSpend', String(v));
+      render();
+    });
+
+    function feeHandler(input, key) {
+      return function () {
+        if (input.value === '') return;
+        var v = Number(input.value);
+        if (!isFinite(v) || v < 0 || v > 50) return;
+        state[key] = v;
+        persist(key, String(v));
+        render();
+      };
+    }
+    el.feeCoupang.addEventListener('input', feeHandler(el.feeCoupang, 'feeCoupang'));
+    el.feeSmartstore.addEventListener('input', feeHandler(el.feeSmartstore, 'feeSmartstore'));
+
+    function setVatMode(mode) {
+      if (mode !== 'general' && mode !== 'simple') return;
+      state.vatMode = mode;
+      persist('vatMode', mode);
+      render();
+    }
+    el.vatGeneral.addEventListener('click', function () { setVatMode('general'); });
+    el.vatSimple.addEventListener('click', function () { setVatMode('simple'); });
+
+    el.productList.addEventListener('input', function (e) {
+      var t = e.target;
+      if (!t || !t.classList || !t.classList.contains('cost-input')) return;
+      var name = t.getAttribute('data-product');
+      var raw = String(t.value).replace(/[^0-9.]/g, '');
+      if (raw === '') {
+        delete state.costs[name];
+        lsDel('cost:' + name);
+        render();
+        return;
+      }
+      var v = Number(raw);
+      if (!isFinite(v) || v < 0) return;
+      state.costs[name] = v;
+      persist('cost:' + name, String(v));
+      render();
+    });
+
+    el.pickBtn.addEventListener('click', function () { el.fileInput.click(); });
+    el.fileInput.addEventListener('change', function () {
+      var f = el.fileInput.files && el.fileInput.files[0];
+      if (!f) return;
+      readFile(f);
+      el.fileInput.value = '';
+    });
+
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      el.pickBtn.addEventListener(ev, function (e) {
+        e.preventDefault();
+        el.pickBtn.classList.add('drag');
+      });
+    });
+    ['dragleave', 'dragend'].forEach(function (ev) {
+      el.pickBtn.addEventListener(ev, function (e) {
+        e.preventDefault();
+        el.pickBtn.classList.remove('drag');
+      });
+    });
+    el.pickBtn.addEventListener('drop', function (e) {
+      e.preventDefault();
+      el.pickBtn.classList.remove('drag');
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) readFile(f);
+    });
+    window.addEventListener('dragover', function (e) { e.preventDefault(); });
+    window.addEventListener('drop', function (e) { e.preventDefault(); });
+
+    el.applyPasteBtn.addEventListener('click', function () {
+      var txt = el.pasteArea.value;
+      if (!txt || !txt.trim()) {
+        setStatus('붙여넣은 내용이 없어요. 엑셀에서 표를 복사해 붙여넣어 주세요.', 'err');
+        return;
+      }
+      applyText(txt, '붙여넣기');
+    });
+
+    el.restoreBtn.addEventListener('click', function () {
+      lsKeys().forEach(function (k) {
+        if (k === 'dataset' || k.indexOf('cost:') === 0) lsDel(k);
+      });
+      var smp = buildSample();
+      state.orders = smp.orders;
+      state.diag = smp.diag;
+      state.datasetLabel = '샘플';
+      state.costs = {};
+      Object.keys(SAMPLE_COSTS).forEach(function (k) { state.costs[k] = SAMPLE_COSTS[k]; });
+      state.datasetVersion += 1;
+      setStatus('샘플 데이터 10건으로 되돌렸어요. 저장해 둔 단위 원가 수정도 샘플 값으로 초기화했어요.', 'ok');
+      render();
+    });
+  }
+
+  /* ---------- init ---------- */
+  function init() {
+    el = {
+      kGross: $('kGross'), kGrossSub: $('kGrossSub'), kGrossSub2: $('kGrossSub2'),
+      kProfit: $('kProfit'), kProfitTag: $('kProfitTag'),
+      kMargin: $('kMargin'), kMarginSub: $('kMarginSub'),
+      vatGeneral: $('vatGeneral'), vatSimple: $('vatSimple'),
+      kVat: $('kVat'), kVatLine1: $('kVatLine1'), kVatLine2: $('kVatLine2'),
+      leakBase: $('leakBase'), leakStack: $('leakStack'), leakBars: $('leakBars'), leakInsight: $('leakInsight'),
+      adSpend: $('adSpend'), feeCoupang: $('feeCoupang'), feeSmartstore: $('feeSmartstore'),
+      persistNote: $('persistNote'),
+      restoreBtn: $('restoreBtn'), fileInput: $('fileInput'), pickBtn: $('pickBtn'),
+      pasteArea: $('pasteArea'), applyPasteBtn: $('applyPasteBtn'), dataStatus: $('dataStatus'),
+      diagCard: $('diagCard'), diagSource: $('diagSource'), diagChips: $('diagChips'), diagBody: $('diagBody'),
+      productCap: $('productCap'), productList: $('productList'),
+      csvLink: $('csvLink'),
+      cntAll: $('cntAll'), cntCoupang: $('cntCoupang'), cntSmartstore: $('cntSmartstore')
+    };
+    el.tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
+
+    loadState();
+
+    el.adSpend.value = String(state.adSpend);
+    el.feeCoupang.value = String(state.feeCoupang);
+    el.feeSmartstore.value = String(state.feeSmartstore);
+    el.tabs.forEach(function (b) {
+      b.setAttribute('aria-selected', b.getAttribute('data-channel') === state.channel ? 'true' : 'false');
+    });
+
+    bindEvents();
+    lastProductKey = '';
+    render();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>
