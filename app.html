@@ -325,7 +325,7 @@
 
   /* Form fields */
   .fields { display: grid; grid-template-columns: 1fr; gap: 12px; margin-bottom: 8px; }
-  @media (min-width: 640px) { .fields { grid-template-columns: 1.35fr 1fr 1fr; } }
+  @media (min-width: 640px) { .fields { grid-template-columns: 1.2fr 1.2fr 1fr 1fr; } }
   .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
   .f-label { font-size: 12.5px; font-weight: 700; color: var(--quiet); }
   .f-help { font-size: 11.5px; color: var(--quiet); line-height: 1.4; }
@@ -561,6 +561,66 @@
   .cost-box input { min-height: 44px; text-align: right; }
   .cost-box span { font-size: 12.5px; font-weight: 600; color: var(--quiet); flex: none; }
 
+  /* Month filter */
+  .filterbar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: var(--card); border-radius: var(--r); padding: 10px 14px;
+  }
+  .filterbar .f-label { flex: none; }
+  .select-wrap { position: relative; flex: 1 1 160px; min-width: 0; max-width: 280px; }
+  .month-select {
+    width: 100%; min-height: 44px; border: 0; border-radius: var(--r-s);
+    background: var(--fill); color: var(--text); font: inherit; font-size: 15px; font-weight: 700;
+    padding: 0 34px 0 12px; -webkit-appearance: none; appearance: none; cursor: pointer;
+  }
+  .select-wrap::after {
+    content: '▾'; position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+    color: var(--quiet); pointer-events: none; font-size: 13px;
+  }
+  .filterbar .cap { flex: 1 1 100%; }
+
+  /* Review / reconciliation */
+  .recon {
+    border-radius: var(--r-s); background: var(--green-bg); color: var(--green);
+    padding: 10px 12px; font-size: 13.5px; font-weight: 700; line-height: 1.5;
+    display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; margin: 2px 0 0;
+  }
+  .recon.warn { background: var(--amber-bg); color: var(--amber); }
+  .recon b { font-weight: 800; }
+  .recon .recon-calc { font-weight: 600; font-size: 12.5px; opacity: .92; }
+  .review-list, .ret-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .review-item {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px;
+    background: var(--fill); border-radius: var(--r-s); padding: 9px 11px; font-size: 12.5px; line-height: 1.45;
+  }
+  .review-item .r-reason {
+    flex: none; font-size: 11.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+    background: var(--amber-bg); color: var(--amber);
+  }
+  .review-item .r-name { font-weight: 700; }
+  .review-item .r-sub { color: var(--quiet); }
+  .review-empty { color: var(--green); font-size: 13px; font-weight: 700; margin: 2px 0 0; line-height: 1.5; }
+  .review-more { color: var(--quiet); font-size: 12.5px; margin: 2px 0 0; }
+  #reviewCard .cap, #returnCard .cap { margin-top: 10px; }
+
+  /* Refund cost reversal */
+  .ret-item {
+    display: flex; flex-direction: column; gap: 8px;
+    background: var(--fill); border-radius: var(--r-s); padding: 11px 12px;
+  }
+  .ret-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
+  .ret-name { font-size: 13.5px; font-weight: 800; }
+  .ret-sub { font-size: 12px; color: var(--quiet); }
+  .ret-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .ret-seg { display: inline-flex; background: var(--card); border-radius: 999px; padding: 2px; gap: 2px; }
+  .ret-seg button {
+    appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: var(--quiet); font: inherit;
+    font-size: 12.5px; font-weight: 700; min-height: 40px; padding: 0 12px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+  }
+  .ret-seg button[aria-pressed="true"] { background: var(--key); color: var(--on-key); }
+  .ret-amt { font-size: 13px; font-weight: 800; white-space: nowrap; }
+  .ret-amt.credit { color: var(--green); }
+
   /* Export */
   #exportCard .cap { margin-top: 10px; }
 
@@ -633,6 +693,14 @@
     <button type="button" class="tab" data-channel="스마트스토어" aria-selected="false">스마트스토어 <span class="cnt" id="cntSmartstore"></span></button>
   </div>
 
+  <div class="filterbar" role="group" aria-label="기준월 필터">
+    <label class="f-label" for="monthSelect">기준월</label>
+    <div class="select-wrap">
+      <select id="monthSelect" class="month-select" aria-label="기준월 선택"></select>
+    </div>
+    <span class="cap" id="monthCap"></span>
+  </div>
+
   <section class="kpis" aria-label="핵심 지표">
     <article class="kpi k-sales">
       <span class="k-label">총 결제 매출</span>
@@ -647,7 +715,7 @@
         <span class="tag" id="kProfitTag">주의</span>
       </div>
       <span class="k-value" id="kProfit">0<span class="unit">원</span></span>
-      <span class="k-sub">정산 실매출 − 원가 − 배송·반품 손실 − 광고비 · 수수료는 정산금에 이미 반영</span>
+      <span class="k-sub">정산 실매출 − 원가 − 배송·반품 손실 − 광고비 − 기타 공통비 · 수수료는 정산금에 이미 반영</span>
     </article>
 
     <article class="kpi k-margin">
@@ -679,19 +747,24 @@
     <div class="stack" id="leakStack" aria-hidden="true"></div>
     <ul class="bars" id="leakBars"></ul>
     <p class="insight" id="leakInsight"></p>
-    <p class="cap">정산 실매출은 플랫폼이 실제로 지급하는 정산금 기준이라 수수료·쿠폰·할인이 이미 빠져 있어요(다시 빼지 않음). 광고비는 채널·상품 매출 비중대로 배분했어요. 반품 상품은 재판매 가능한 것으로 보고 원가는 빼고 왕복 배송비만 손실로 잡았어요.</p>
+    <p class="cap">정산 실매출은 플랫폼이 실제로 지급하는 정산금 기준이라 수수료·쿠폰·할인이 이미 빠져 있어요(다시 빼지 않음). 광고비·기타 공통비는 조회 기간 매출 비중대로 배분해 1회만 차감했어요. 반품·정산후 취소 행은 기본적으로 파손(원가 환입 없음)으로 두고, 아래 <b>반품 원가 환입</b> 카드에서 <b>재판매 가능</b>을 고르면 그 수량만큼 원가를 돌려받아 다시 계산해요.</p>
   </section>
 
   <section class="card" id="settingsCard">
     <div class="card-head">
-      <h2>광고비 · 기본 수수료</h2>
+      <h2>광고비 · 기타 공통비 · 기본 수수료</h2>
       <span class="cap" id="persistNote"></span>
     </div>
     <div class="fields">
       <label class="field">
-        <span class="f-label">이번 달 광고비</span>
+        <span class="f-label">광고비 (조회 기간)</span>
         <span class="num-box"><input id="adSpend" type="number" inputmode="numeric" min="0" step="1000" value="50000"><span class="suffix">원</span></span>
-        <span class="f-help">쿠팡 광고·스토어찍기·체험단 등 모두 합쳐 넣어주세요.</span>
+        <span class="f-help">선택한 기준월(전체면 전체 기간)에 1회만 차감 · 쿠팡 광고·스토어찍기·체험단 등 모두 합쳐서</span>
+      </label>
+      <label class="field">
+        <span class="f-label">기타 공통비 (조회 기간)</span>
+        <span class="num-box"><input id="otherCommon" type="number" inputmode="numeric" min="0" step="1000" value="0"><span class="suffix">원</span></span>
+        <span class="f-help">택배 계약비·포장비 등 월 고정 공통비 · 기준월에 1회만 차감</span>
       </label>
       <label class="field">
         <span class="f-label">쿠팡 기본 수수료율</span>
@@ -704,7 +777,7 @@
         <span class="f-help">수수료 열이 없는 행에만 적용</span>
       </label>
     </div>
-    <p class="cap">실제 정산 파일에 수수료·정산금 열이 있으면 그 값을 그대로 써요. 기본 수수료율은 수수료 정보가 없는 일반 표·붙여넣기에만 적용돼요.</p>
+    <p class="cap">광고비·기타 공통비는 거래 행마다 빼지 않고 조회 기간 합계에서 <b>1회만</b> 차감해요(행이 늘어도 중복 차감 없음). 채널 필터를 쓰면 그 채널 매출 비중만큼만 배분돼요. 실제 정산 파일에 수수료·정산금 열이 있으면 그 값을 그대로 써요. 기본 수수료율은 수수료 정보가 없는 일반 표·붙여넣기에만 적용돼요.</p>
   </section>
 
   <section class="card" id="dataCard">
@@ -739,6 +812,26 @@
       <summary>열 인식 · 행 구성 · 적용된 안전장치</summary>
       <div id="diagBody"></div>
     </details>
+  </section>
+
+  <section class="card" id="reviewCard" aria-label="검토 필요 행과 합계 검산">
+    <div class="card-head">
+      <h2>검토 필요 행 · 합계 검산</h2>
+      <span class="cap" id="reviewCap"></span>
+    </div>
+    <div class="diag-chips" id="reviewChips"></div>
+    <div class="recon" id="reconBox"></div>
+    <ul class="review-list" id="reviewList"></ul>
+    <p class="cap">중복 ID, 인식일 오류, 필수 수치 누락, 수량 정수, 구분/부호 오류, 원가 미등록·음수 행은 <b>수익 집계에서 자동으로 빠져요</b>. 행을 고친 뒤 파일을 다시 올리면 바로 반영돼요. 합계 대조는 전체 상품 기여이익 − 상품별 기여이익 합계가 <b>0원</b>이면 일치예요.</p>
+  </section>
+
+  <section class="card" id="returnCard" aria-label="반품 원가 환입" hidden>
+    <div class="card-head">
+      <h2>반품·정산후 취소 원가 환입</h2>
+      <span class="cap" id="returnCap"></span>
+    </div>
+    <ul class="ret-list" id="returnList"></ul>
+    <p class="cap" id="returnNote">반품·정산후 취소 행은 보수적으로 <b>파손·환입 없음</b>에서 시작해요. <b>재판매 가능(원가 환입)</b>을 고르면 그 수량 × 단위 원가만큼 원가를 환입해 진짜 순이익·실효 마진율·부가세·요약 CSV를 바로 다시 계산해요. 선택은 이 브라우저에 저장되고, 새 파일을 불러오면 초기화돼요.</p>
   </section>
 
   <section id="productsSec" aria-label="상품별 손익">
@@ -834,10 +927,13 @@
     orders: [],
     costs: {},
     adSpend: 50000,
+    otherCommon: 0,
     vatMode: 'general',
     feeCoupang: 10.8,
     feeSmartstore: 5.6,
     channel: 'all',
+    month: 'all',
+    returnStates: {},
     datasetVersion: 0,
     diag: null,
     datasetLabel: ''
@@ -911,6 +1007,59 @@
     if (!cells) return true;
     for (var i = 0; i < cells.length; i++) { if (String(cells[i] === null || cells[i] === undefined ? '' : cells[i]).trim() !== '') return false; }
     return true;
+  }
+  /* ---------- date helpers (기준월 YYYY-MM) ---------- */
+  function parseYmd(v) {
+    var s = String(v === null || v === undefined ? '' : v).trim();
+    if (!s) return null;
+    if (/^\d{5}(\.\d+)?$/.test(s)) {
+      var n = Number(s);
+      if (isFinite(n) && n > 20000 && n < 80000) s = excelDateToStr(n);
+    }
+    var m = s.match(/(\d{4})\s*[-./년]?\s*(\d{1,2})\s*[-./월]?\s*(\d{1,2})/);
+    if (!m) return null;
+    var y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+    if (y < 2020 || y > 2099 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    var dt = new Date(Date.UTC(y, mo - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+    return { y: y, m: mo, d: d, ym: y + '-' + pad2(mo) };
+  }
+  function monthOf(o) {
+    var p = parseYmd(o && o.date);
+    return p ? p.ym : '';
+  }
+  function monthLabel(ym) {
+    var mm = String(ym).match(/^(\d{4})-(\d{2})$/);
+    return mm ? (mm[1] + '년 ' + Number(mm[2]) + '월') : String(ym);
+  }
+  function availableMonths() {
+    var set = {}, out = [];
+    state.orders.forEach(function (o) {
+      var ym = monthOf(o);
+      if (ym && !set[ym]) { set[ym] = true; out.push(ym); }
+    });
+    out.sort();
+    return out;
+  }
+  function orderIdKey(o) {
+    if (o.platform === 'coupang') {
+      if (!o.orderNo && !o.lineNo) return '';
+      return 'cp|' + o.orderNo + '|' + (o.lineNo || '');
+    }
+    if (o.platform === 'smartstore') {
+      var k = o.lineNo || o.orderNo || '';
+      return k ? 'sm|' + k : '';
+    }
+    return '';
+  }
+  function dupSignature(o, key) {
+    return key + '|' + o.status + '|' + Math.round(o.gross) + '|' + Math.round(o.settle === null || o.settle === undefined ? 0 : o.settle);
+  }
+  function orderRef(o) {
+    if (!o.orderNo && !o.lineNo) return '';
+    if (o.lineNo && o.orderNo && o.lineNo.indexOf(o.orderNo) === 0) return o.lineNo;
+    if (o.orderNo && o.lineNo) return o.orderNo + '-' + o.lineNo;
+    return o.orderNo || o.lineNo;
   }
 
   /* =====================================================================
@@ -1674,6 +1823,9 @@
         productOrderNo: get('productOrderNo'),
         product: product,
         qty: qty,
+        qtyRaw: isFinite(qtyRaw) ? qtyRaw : null,
+        grossRaw: isFinite(grossRaw) ? grossRaw : null,
+        qtyCol: !!map.qty,
         gross: gross,
         settle: settle,
         fee: fee,
@@ -1682,7 +1834,7 @@
         cancelKind: cancelKind,
         rawStatus: rawStatus,
         unsettled: unsettled,
-        date: get('settleDue') || get('baseDate') || ''
+        date: get('baseDate') || get('settleDue') || ''
       };
 
       if (line.kind === 'product') stats.product++;
@@ -1719,6 +1871,9 @@
         lineNo: l.productOrderNo || '',
         product: l.product || (isCancel ? '취소 상품' : '상품 (이름 없음)'),
         qty: l.status === '정상' ? Math.max(1, l.qty || 1) : Math.max(1, l.qty || 1),
+        qtyRaw: l.qtyRaw,
+        grossRaw: l.grossRaw,
+        qtyCol: l.qtyCol,
         gross: l.gross,
         fee: l.fee,
         feeKnown: true,
@@ -1760,6 +1915,9 @@
           lineNo: l.productOrderNo || '',
           product: l.product || (l.kind === 'ship' ? '배송비 (원 주문 없음)' : '주문후 변동금액 (원 주문 없음)'),
           qty: 1,
+          qtyRaw: l.qtyRaw,
+          grossRaw: l.grossRaw,
+          qtyCol: l.qtyCol,
           gross: l.gross,
           fee: l.fee,
           feeKnown: true,
@@ -1832,7 +1990,8 @@
     }
 
     var notes = [
-      '스마트스토어 구매적립·리뷰적립은 혜택정산에서 따로 차감돼요. 건별 정산내역에는 포함되지 않아 이 계산에도 들어가지 않았어요.'
+      '스마트스토어 구매적립·리뷰적립은 혜택정산에서 따로 차감돼요. 건별 정산내역에는 포함되지 않아 이 계산에도 들어가지 않았어요.',
+      '스마트스토어 기준월은 정산기준일(없으면 정산예정일) 기준으로 묶어요.'
     ];
     if (!hasKind) notes.push('구분 열이 없어 배송비·변동금액 줄을 주문번호로 나눠 묶지 못했어요.');
     if (!hasStatus) notes.push('정산상태 열이 없어 모든 행을 일반정산으로 봤어요.');
@@ -1891,11 +2050,13 @@
       var adjust = parseMoney(get('adjust'));
       var discRaw = parseMoney(get('discount'));
       var qtyRaw = parseMoney(get('qty'));
+      var qtyRawNum = isFinite(qtyRaw) ? qtyRaw : null;
       if (!isFinite(grossA) && !isFinite(settleIn)) { stats.skipped++; continue; }
       var cpOrderNo = get('orderNo');
       var cpProduct = get('product');
       if (/^(합계|총계|소계|합\s*계)$/.test(cpProduct) && !cpOrderNo) { stats.skipped++; continue; }
       if (!cpOrderNo && !cpProduct && !isFinite(grossA) && !isFinite(settleIn)) { stats.skipped++; continue; }
+      var grossRawNum = isFinite(grossA) ? grossA : null;
       if (!isFinite(grossA)) grossA = 0;
 
       // 정산대상액(C열) = 매출금액(A열) − 판매수수료(B열) 구조: 판매수수료 계열은 정산대상액 안에 이미 반영
@@ -1951,6 +2112,9 @@
         lineNo: lineNo,
         product: product,
         qty: qty,
+        qtyRaw: qtyRawNum,
+        grossRaw: grossRawNum,
+        qtyCol: !!map.qty,
         gross: gross,
         fee: fee,
         feeKnown: true,
@@ -2109,7 +2273,9 @@
       var amount = parseMoney(get('amount'));
       if (!isFinite(amount) || amount <= 0) { skipped++; continue; }
       var product = get('product') || ('상품 ' + (r + 1));
-      var qty = parseMoney(get('qty'));
+      var qtyNum = parseMoney(get('qty'));
+      var qtyRawNum = isFinite(qtyNum) ? qtyNum : null;
+      var qty = qtyNum;
       if (!isFinite(qty) || qty <= 0) qty = 1;
       var disc = parseMoney(get('discount'));
       if (!isFinite(disc) || disc < 0) disc = 0;
@@ -2144,6 +2310,9 @@
         lineNo: '',
         product: product,
         qty: Math.max(1, Math.round(qty)),
+        qtyRaw: qtyRawNum,
+        grossRaw: amount,
+        qtyCol: mapping.qty !== undefined,
         gross: amount,
         fee: 0,
         feeKnown: false,
@@ -2252,6 +2421,8 @@
     var kind = (o.kind === 'ship' || o.kind === 'adjust' || o.kind === 'product') ? o.kind : 'product';
     var cancelKind = (o.cancelKind === '정산후' || o.cancelKind === '정산전') ? o.cancelKind : (st === '취소' ? '정산전' : '');
     if (st !== '취소') cancelKind = '';
+    var qtyRaw = (o.qtyRaw === null || o.qtyRaw === undefined || o.qtyRaw === '' || !isFinite(Number(o.qtyRaw))) ? null : Number(o.qtyRaw);
+    var grossRaw = (o.grossRaw === null || o.grossRaw === undefined || o.grossRaw === '' || !isFinite(Number(o.grossRaw))) ? null : Number(o.grossRaw);
     return {
       id: 'n' + i,
       channel: ch,
@@ -2260,6 +2431,9 @@
       lineNo: String(o.lineNo || ''),
       product: String(o.product || '이름 없는 상품'),
       qty: Math.max(0, Math.round(numOr(o.qty, 1))),
+      qtyRaw: qtyRaw,
+      grossRaw: grossRaw,
+      qtyCol: !!o.qtyCol,
       gross: gross,
       fee: fee,
       feeKnown: feeKnown,
@@ -2280,6 +2454,8 @@
   function loadState() {
     var s = lsGet('adSpend');
     if (s !== null && s !== '') { var a = Number(s); if (isFinite(a) && a >= 0) state.adSpend = a; }
+    var oc = lsGet('otherCommon');
+    if (oc !== null && oc !== '' && isFinite(Number(oc)) && Number(oc) >= 0) state.otherCommon = Number(oc);
     var v = lsGet('vatMode');
     if (v === 'general' || v === 'simple') state.vatMode = v;
     var fc = lsGet('feeCoupang');
@@ -2295,10 +2471,22 @@
         if (Array.isArray(data)) {
           var arr = data.filter(validOrder);
           if (arr.length) saved = arr.map(normalizeOrder);
-        } else if (data && data.v === 2 && Array.isArray(data.orders) && data.orders.length && data.orders.every(validOrder)) {
+        } else if (data && (data.v === 2 || data.v === 3) && Array.isArray(data.orders) && data.orders.length && data.orders.every(validOrder)) {
           saved = data.orders.map(normalizeOrder);
           savedDiag = data.diag || null;
           savedLabel = data.label || '';
+          if (data.v === 3 && data.returns && typeof data.returns === 'object') {
+            state.returnStates = {};
+            Object.keys(data.returns).forEach(function (k) {
+              if (data.returns[k] === 'resale' || data.returns[k] === 'damaged') state.returnStates[k] = data.returns[k];
+            });
+          }
+          if (data.v === 3 && data.costs && typeof data.costs === 'object') {
+            Object.keys(data.costs).forEach(function (k) {
+              var cv = Number(data.costs[k]);
+              if (isFinite(cv) && cv >= 0) state.costs[k] = cv;
+            });
+          }
         }
       } catch (e) { saved = null; }
     }
@@ -2332,7 +2520,10 @@
     try {
       var ch = sessionStorage.getItem(PREFIX + 'channel');
       if (ch === 'all' || ch === CH_COUPANG || ch === CH_SMART) state.channel = ch;
+      var mo = sessionStorage.getItem(PREFIX + 'month');
+      if (mo === 'all' || /^\d{4}-\d{2}$/.test(mo || '')) state.month = mo;
     } catch (e) {}
+    if (state.month !== 'all' && availableMonths().indexOf(state.month) === -1) state.month = 'all';
   }
 
   /* =====================================================================
@@ -2353,19 +2544,78 @@
     return o.gross - (o.discount || 0) - orderFee(o);
   }
 
+  /* ---------- 거래행 검증 (쎄라 시제품 R열 로직을 웹툴 모델에 맞게 이식) ----------
+     중복 ID · 인식일 오류 · 수수료/수치 누락 · 수량 정수 · 구분/부호 · 원가 미등록·음수 → 검토 필요, 집계 제외 */
+  function validateOrders(orders) {
+    var i, o;
+    var sigCount = {};
+    for (i = 0; i < orders.length; i++) {
+      o = orders[i];
+      var key = orderIdKey(o);
+      if (!key) continue;
+      var sig = dupSignature(o, key);
+      sigCount[sig] = (sigCount[sig] || 0) + 1;
+    }
+    var res = { byId: {}, list: [], counts: {}, total: 0, passed: 0 };
+    for (i = 0; i < orders.length; i++) {
+      o = orders[i];
+      var reason = '';
+      var key2 = orderIdKey(o);
+      var rq = (o.qtyRaw === null || o.qtyRaw === undefined || !isFinite(o.qtyRaw)) ? null : Number(o.qtyRaw);
+      var gr = (o.grossRaw === null || o.grossRaw === undefined || !isFinite(o.grossRaw)) ? null : Number(o.grossRaw);
+      if (!reason && o.kind === 'product' && o.platform !== 'generic' && !key2) reason = 'ID 누락';
+      if (!reason && key2 && sigCount[dupSignature(o, key2)] > 1) reason = '중복 ID';
+      if (!reason && o.date && !parseYmd(o.date)) reason = '인식일 오류';
+      if (!reason && rq !== null && Math.round(rq) !== rq) reason = '수량 정수';
+      if (!reason && o.kind === 'product' && o.status === '정상') {
+        if (o.qtyCol && (rq === null || rq < 1)) reason = '수치 누락';
+        else if (!(o.qty >= 1)) reason = '수치 누락';
+        else if (gr === null || !isFinite(gr)) reason = '수치 누락';
+      }
+      if (!reason) {
+        if (o.status === '정상' && ((gr !== null && gr < 0) || (rq !== null && rq < 0))) reason = '구분/부호';
+        else if (o.status === '취소' && o.cancelKind === '정산후' && (o.settle || 0) > 0) reason = '구분/부호';
+        else if (o.status === '반품' && (o.qty < 1 || o.gross < 0)) reason = '구분/부호';
+      }
+      if (!reason && o.kind === 'product' && !(o.status === '취소' && o.cancelKind !== '정산후')) {
+        if (!hasCost(o.product)) reason = '원가 미등록';
+        else if (Number(state.costs[o.product]) < 0) reason = '원가 음수';
+      }
+      if (reason) {
+        res.byId[o.id] = reason;
+        res.list.push({ id: o.id, reason: reason, order: o });
+        res.counts[reason] = (res.counts[reason] || 0) + 1;
+      } else {
+        res.passed += 1;
+      }
+    }
+    res.total = res.list.length;
+    return res;
+  }
+
+  function isRefundRow(o) {
+    return o.status === '반품' || (o.status === '취소' && o.cancelKind === '정산후');
+  }
+
   function computeModel() {
     var all = state.orders;
-    var filtered = all.filter(function (o) { return state.channel === 'all' || o.channel === state.channel; });
+    var validation = validateOrders(all);
+    var inPeriod = all.filter(function (o) { return state.month === 'all' || monthOf(o) === state.month; });
+    var filtered = inPeriod.filter(function (o) { return state.channel === 'all' || o.channel === state.channel; });
 
-    var allActiveGross = 0;
-    all.forEach(function (o) { if (o.status === '정상') allActiveGross += o.gross; });
-    var adRate = allActiveGross > 0 ? state.adSpend / allActiveGross : 0;
+    // 공통비 배분 기준: 선택한 기준월의 검증 통과 정상 거래 결제금액 합계 → 조회 기간에 딱 1회만 차감
+    var periodGross = 0;
+    inPeriod.forEach(function (o) { if (o.status === '정상' && !validation.byId[o.id]) periodGross += o.gross; });
+    var adRate = periodGross > 0 ? state.adSpend / periodGross : 0;
+    var otherRate = periodGross > 0 ? state.otherCommon / periodGross : 0;
 
     var m = {
-      grossSales: 0, netSales: 0, fees: 0, discounts: 0, cogs: 0, shipLoss: 0, returnLoss: 0, clawback: 0,
-      residual: 0, adTotal: 0, netProfit: 0, margin: 0,
-      orderCount: filtered.length, activeCount: 0, normalCount: 0, returnCount: 0, cancelCount: 0,
-      cancelBefore: 0, cancelAfter: 0, unsettledCount: 0, products: [], vat: null
+      grossSales: 0, netSales: 0, fees: 0, discounts: 0, cogs: 0, cogsReversed: 0, shipLoss: 0, returnLoss: 0, clawback: 0,
+      residual: 0, adTotal: 0, otherCommon: 0, netProfit: 0, margin: 0,
+      contribution: 0, productContribution: 0, reconDiff: 0,
+      orderCount: 0, activeCount: 0, normalCount: 0, returnCount: 0, cancelCount: 0,
+      cancelBefore: 0, cancelAfter: 0, unsettledCount: 0, excludedCount: 0, products: [], vat: null,
+      review: validation, refundRows: []
     };
     var map = {};
     function getProd(name, channel) {
@@ -2373,16 +2623,32 @@
       if (!p) {
         p = {
           product: name, channels: [], qtySold: 0, unitsReturned: 0, unitsCanceled: 0,
-          gross: 0, settle: 0, fee: 0, discount: 0, cogs: 0, shipLoss: 0, returnLoss: 0, clawback: 0,
-          ad: 0, orderCount: 0, mergedShip: 0, mergedAdj: 0
+          gross: 0, settle: 0, fee: 0, discount: 0, cogs: 0, cogsReversed: 0, shipLoss: 0, returnLoss: 0, clawback: 0,
+          ad: 0, orderCount: 0, excludedCount: 0, mergedShip: 0, mergedAdj: 0, contribution: 0
         };
         map[name] = p;
       }
       if (p.channels.indexOf(channel) === -1) p.channels.push(channel);
       return p;
     }
+    function applyReversal(o, p) {
+      if (state.returnStates[o.id] !== 'resale') return;
+      var rev = o.qty * costOf(o.product);
+      if (rev <= 0) return;
+      m.cogs -= rev;
+      m.cogsReversed += rev;
+      p.cogs -= rev;
+      p.cogsReversed += rev;
+    }
 
     filtered.forEach(function (o) {
+      var p = getProd(o.product, o.channel);
+      if (validation.byId[o.id]) {
+        m.excludedCount += 1;
+        p.excludedCount += 1;
+        return;
+      }
+      m.orderCount += 1;
       if (o.status === '정상') {
         m.activeCount += 1;
         m.normalCount += 1;
@@ -2390,6 +2656,7 @@
         var settle = orderSettle(o);
         var cogs = o.qty * costOf(o.product);
         var ad = o.gross * adRate;
+        var other = o.gross * otherRate;
         m.grossSales += o.gross;
         m.netSales += settle;
         m.fees += fee;
@@ -2397,8 +2664,8 @@
         m.cogs += cogs;
         m.shipLoss += o.shipCost;
         m.adTotal += ad;
+        m.otherCommon += other;
         if (o.cancelKind === '' && o.rawStatus && /미확정/.test(o.rawStatus)) m.unsettledCount += 1;
-        var p = getProd(o.product, o.channel);
         p.qtySold += o.qty;
         p.gross += o.gross;
         p.settle += settle;
@@ -2414,32 +2681,36 @@
         m.returnCount += 1;
         var rl = (o.shipCost || 0) * 2;
         m.returnLoss += rl;
-        var p2 = getProd(o.product, o.channel);
-        p2.returnLoss += rl;
-        p2.unitsReturned += o.qty;
-        p2.orderCount += 1;
+        p.returnLoss += rl;
+        p.unitsReturned += o.qty;
+        p.orderCount += 1;
+        applyReversal(o, p);
       } else {
         m.cancelCount += 1;
-        var p3 = getProd(o.product, o.channel);
         if (o.cancelKind === '정산후') {
           m.cancelAfter += 1;
           var claw = Math.abs(o.feeKnown ? (o.settle || 0) : 0);
           m.clawback += claw;
-          p3.clawback += claw;
+          p.clawback += claw;
+          applyReversal(o, p);
         } else {
           m.cancelBefore += 1;
         }
-        p3.unitsCanceled += o.qty;
-        p3.orderCount += 1;
+        p.unitsCanceled += o.qty;
+        p.orderCount += 1;
       }
     });
+
+    m.refundRows = filtered.filter(function (o) { return !validation.byId[o.id] && isRefundRow(o); });
 
     m.netSales -= m.clawback;
     // 정산금과 수수료·할인 합계가 안 맞는 경우(파일마다 다른 부가 항목) 차이를 잔차로 기록
     m.residual = (m.grossSales - m.netSales) - (m.fees + m.discounts + m.clawback);
     if (Math.abs(m.residual) < 1) m.residual = 0;
-    m.netProfit = m.netSales - m.cogs - m.adTotal - m.shipLoss - m.returnLoss;
+    m.netProfit = m.netSales - m.cogs - m.adTotal - m.otherCommon - m.shipLoss - m.returnLoss;
     m.margin = m.netSales > 0 ? m.netProfit / m.netSales * 100 : 0;
+    // 상품 기여이익(공통비 차감 전) — 전체 합계와 상품별 합계가 같아야 한다(합계 대조 0=일치)
+    m.contribution = m.netSales - m.cogs - m.shipLoss - m.returnLoss;
 
     var arr = Object.keys(map).map(function (k) {
       var p = map[k];
@@ -2449,14 +2720,21 @@
       p.margin = p.netSales > 0 ? p.profit / p.netSales * 100 : 0;
       p.unitCost = costOf(k);
       p.costKnown = hasCost(k);
+      p.contribution = p.netSales - p.cogs - p.shipLoss - p.returnLoss;
       return p;
     });
     arr.sort(function (a, b) { return (b.netSales - a.netSales) || (b.gross - a.gross); });
     m.products = arr;
 
+    var pc = 0;
+    arr.forEach(function (p) { pc += p.contribution; });
+    m.productContribution = pc;
+    m.reconDiff = m.contribution - pc;
+    if (Math.abs(m.reconDiff) < 0.01) m.reconDiff = 0;
+
     if (state.vatMode === 'general') {
       var outVat = m.netSales * 10 / 110;
-      var inVat = (m.cogs + m.fees + m.adTotal + m.shipLoss + m.returnLoss) * 10 / 110;
+      var inVat = (m.cogs + m.fees + m.adTotal + m.otherCommon + m.shipLoss + m.returnLoss) * 10 / 110;
       m.vat = { mode: 'general', outVat: outVat, inVat: inVat, payable: outVat - inVat };
     } else {
       m.vat = { mode: 'simple', rate: 15, payable: m.netSales * 0.15 * 0.10, annualSales: m.netSales * 12 };
@@ -2468,19 +2746,44 @@
      Render
      ===================================================================== */
   function render() {
+    renderMonthFilter();
     var m = computeModel();
     renderCounts();
     renderKpis(m);
     renderLeak(m);
     renderDiag();
+    renderReview(m);
+    renderReturns(m);
     renderProducts(m);
     renderCsvLink(m);
   }
 
+  function renderMonthFilter() {
+    var months = availableMonths();
+    if (state.month !== 'all' && months.indexOf(state.month) === -1) state.month = 'all';
+    var html = '<option value="all">전체 기간</option>';
+    months.slice().reverse().forEach(function (ym) {
+      html += '<option value="' + ym + '">' + esc(monthLabel(ym)) + '</option>';
+    });
+    el.monthSelect.innerHTML = html;
+    el.monthSelect.value = state.month;
+    var undated = 0;
+    state.orders.forEach(function (o) { if (!monthOf(o)) undated += 1; });
+    var txt;
+    if (state.month === 'all') txt = '거래 ' + state.orders.length + '건 전체 기간';
+    else txt = monthLabel(state.month) + ' 거래만 집계';
+    if (undated > 0) txt += ' · 인식일이 없는 ' + undated + '건은 전체 기간에만 포함';
+    el.monthCap.textContent = txt;
+  }
+
   function renderCounts() {
-    var c = 0, s = 0;
-    state.orders.forEach(function (o) { if (o.channel === CH_COUPANG) c += 1; else s += 1; });
-    el.cntAll.textContent = state.orders.length ? String(state.orders.length) : '';
+    var c = 0, s = 0, n = 0;
+    state.orders.forEach(function (o) {
+      if (state.month !== 'all' && monthOf(o) !== state.month) return;
+      n += 1;
+      if (o.channel === CH_COUPANG) c += 1; else s += 1;
+    });
+    el.cntAll.textContent = n ? String(n) : '';
     el.cntCoupang.textContent = c ? String(c) : '';
     el.cntSmartstore.textContent = s ? String(s) : '';
   }
@@ -2490,7 +2793,8 @@
     el.kGrossSub.textContent = '정산 실매출(수수료·할인 차감 후) ' + won(m.netSales);
     el.kGrossSub2.textContent = '주문 ' + m.orderCount + '건 · 정상 ' + m.normalCount +
       (m.returnCount ? ' · 반품 ' + m.returnCount : '') +
-      (m.cancelCount ? ' · 취소 ' + m.cancelCount + (m.cancelAfter ? '(정산후 ' + m.cancelAfter + ')' : '') : '');
+      (m.cancelCount ? ' · 취소 ' + m.cancelCount + (m.cancelAfter ? '(정산후 ' + m.cancelAfter + ')' : '') : '') +
+      (m.excludedCount ? ' · 검토 제외 ' + m.excludedCount + '건' : '');
 
     setWon(el.kProfit, m.netProfit);
     el.kProfit.classList.toggle('neg', m.netProfit < -0.5);
@@ -2515,7 +2819,7 @@
       el.kVatLine1.textContent = '매출세액 ' + won(m.vat.outVat) + ' − 매입세액 공제 ' + won(m.vat.inVat);
       el.kVatLine2.textContent = m.vat.payable < -0.5
         ? '공제가 더 커서 환급·이월 예상이에요.'
-        : '원가·수수료·광고비·배송비를 모두 매입세액 공제 대상으로 가정했어요.';
+        : '원가·수수료·광고비·기타 공통비·배송비를 모두 매입세액 공제 대상으로 가정했어요.';
     } else {
       setWon(el.kVat, m.vat.payable);
       el.kVat.classList.remove('neg');
@@ -2533,6 +2837,84 @@
     node.textContent = st.label;
   }
 
+  function renderReview(m) {
+    var val = m.review;
+    var chips = [];
+    if (!val.total) {
+      chips.push('<span class="chip ok"><i class="dot"></i>검토 필요 0건 · 모든 행 통과</span>');
+    } else {
+      chips.push('<span class="chip warn"><i class="dot"></i>검토 필요 ' + val.total + '건 자동 제외</span>');
+      Object.keys(val.counts).forEach(function (k) {
+        chips.push('<span class="chip warn">' + esc(k) + ' ' + val.counts[k] + '건</span>');
+      });
+    }
+    el.reviewChips.innerHTML = chips.join('');
+    el.reviewCap.textContent = '검증 통과 ' + val.passed + ' / ' + state.orders.length + '건';
+
+    var diff = m.reconDiff;
+    var ok = Math.abs(diff) < 0.5;
+    el.reconBox.className = 'recon' + (ok ? '' : ' warn');
+    el.reconBox.innerHTML = (ok ? '<b>합계 대조 일치 (0원)</b>' : '<b>합계 대조 불일치</b>') +
+      '<span class="recon-calc">전체 상품 기여이익 ' + won(m.contribution) + ' − 상품별 기여이익 합계 ' + won(m.productContribution) + ' = ' + won(diff) + '</span>';
+
+    if (!val.total) {
+      el.reviewList.innerHTML = '<li class="review-empty">검토 필요 행이 없어요. 모든 거래 행이 검증을 통과해 집계에 들어갔어요.</li>';
+      return;
+    }
+    var shown = val.list.slice(0, 40);
+    var html = '';
+    shown.forEach(function (it) {
+      var o = it.order;
+      var sub = [];
+      var ref = orderRef(o);
+      if (ref) sub.push('주문 ' + ref);
+      if (o.date) sub.push(o.date);
+      sub.push(o.status);
+      if (o.qty) sub.push('수량 ' + o.qty);
+      sub.push(won(o.gross));
+      html += '<li class="review-item"><span class="r-reason">' + esc(it.reason) + '</span>' +
+        '<span class="r-name">' + esc(o.product) + '</span>' +
+        '<span class="r-sub">' + esc(sub.join(' · ')) + '</span></li>';
+    });
+    if (val.list.length > shown.length) html += '<li class="review-more">… 외 ' + (val.list.length - shown.length) + '건</li>';
+    el.reviewList.innerHTML = html;
+  }
+
+  function renderReturns(m) {
+    var rows = m.refundRows;
+    if (!rows.length) { el.returnCard.hidden = true; el.returnList.innerHTML = ''; return; }
+    el.returnCard.hidden = false;
+    var resaleCount = 0, creditTotal = 0;
+    rows.forEach(function (o) {
+      if (state.returnStates[o.id] === 'resale') { resaleCount += 1; creditTotal += o.qty * costOf(o.product); }
+    });
+    el.returnCap.textContent = rows.length + '건 · 재판매 가능 ' + resaleCount + '건 · 원가 환입 ' + won(creditTotal);
+    var html = '';
+    rows.forEach(function (o) {
+      var resale = state.returnStates[o.id] === 'resale';
+      var unit = costOf(o.product);
+      var amt = resale ? o.qty * unit : 0;
+      var sub = [];
+      sub.push(o.status === '반품' ? '반품' : '정산후 취소');
+      var ref = orderRef(o);
+      if (ref) sub.push('주문 ' + ref);
+      sub.push('수량 ' + o.qty + '개');
+      sub.push('단위 원가 ' + won(unit));
+      html += '<li class="ret-item" data-ret="' + esc(o.id) + '">' +
+        '<div class="ret-head"><span class="ret-name">' + esc(o.product) + '</span>' +
+        '<span class="ret-sub">' + esc(sub.join(' · ')) + '</span></div>' +
+        '<div class="ret-body">' +
+          '<div class="ret-seg" role="group" aria-label="' + esc(o.product) + ' 반품 원가 환입 선택">' +
+            '<button type="button" data-ret-id="' + esc(o.id) + '" data-ret-val="resale" aria-pressed="' + (resale ? 'true' : 'false') + '">재판매 가능 (원가 환입)</button>' +
+            '<button type="button" data-ret-id="' + esc(o.id) + '" data-ret-val="damaged" aria-pressed="' + (resale ? 'false' : 'true') + '">파손·환입 없음</button>' +
+          '</div>' +
+          '<span class="ret-amt' + (amt > 0 ? ' credit' : '') + '">반영 원가 ' + (resale ? '−' + won(amt) : '0원') + '</span>' +
+        '</div>' +
+      '</li>';
+    });
+    el.returnList.innerHTML = html;
+  }
+
   function renderLeak(m) {
     var base = m.grossSales;
     var lossTotal = m.shipLoss + m.returnLoss + m.clawback;
@@ -2543,6 +2925,7 @@
       { name: '취소·반품·배송 손실', v: lossTotal, color: 'var(--c-return)' },
       { name: '광고비', v: m.adTotal, color: 'var(--c-ad)' }
     ];
+    if (m.otherCommon > 0) items.push({ name: '기타 공통비', v: m.otherCommon, color: 'var(--c-ad)' });
     if (m.residual > 1) items.push({ name: '기타 정산 차감', v: m.residual, color: 'var(--c-return)' });
     if (base <= 0) {
       el.leakBase.textContent = '';
@@ -2664,7 +3047,7 @@
   }
 
   function renderProducts(m) {
-    var key = state.datasetVersion + '|' + state.channel + '|' + m.products.map(function (p) { return p.product; }).join('\u0001');
+    var key = state.datasetVersion + '|' + state.channel + '|' + state.month + '|' + m.products.map(function (p) { return p.product; }).join('\u0001');
     if (key !== lastProductKey) {
       lastProductKey = key;
       buildProductCards(m);
@@ -2674,8 +3057,9 @@
     var unknown = 0;
     m.products.forEach(function (p) { if (!p.costKnown) unknown += 1; });
     var text = m.products.length + '개 상품';
-    if (unknown > 0) text += ' · 원가가 비어 있는 상품 ' + unknown + '개 — 단위 원가를 넣으면 정확해져요';
+    if (unknown > 0) text += ' · 원가가 비어 있는 상품 ' + unknown + '개 — 단위 원가를 넣으면 정확해지고 검토 제외된 행도 다시 포함돼요';
     else text += ' · 단위 원가를 고치면 모든 숫자가 바로 다시 계산돼요';
+    if (m.excludedCount > 0) text += ' · 검토 제외 ' + m.excludedCount + '건은 위 검토 카드에서 사유를 확인하세요';
     el.productCap.textContent = text;
   }
 
@@ -2733,6 +3117,7 @@
       if (p.unitsReturned) qtyTxt += ' · 반품 ' + p.unitsReturned + '개';
       if (p.unitsCanceled) qtyTxt += ' · 취소 ' + p.unitsCanceled + '개';
       qtyTxt += ' · 주문 ' + p.orderCount + '건';
+      if (p.excludedCount) qtyTxt += ' · 검토 제외 ' + p.excludedCount + '건';
       if (p.mergedShip) qtyTxt += ' · 배송비 병합 ' + p.mergedShip + '건';
       if (p.mergedAdj) qtyTxt += ' · 변동 병합 ' + p.mergedAdj + '건';
       f('count').textContent = qtyTxt;
@@ -2774,9 +3159,11 @@
     }
     var chLabel = state.channel === 'all' ? '전체' : state.channel;
     var vatLabel = state.vatMode === 'general' ? '일반과세' : '간이과세';
+    var monthText = state.month === 'all' ? '전체' : monthLabel(state.month);
     row('셀러 정산·마진기 정산 요약');
     row('생성일', stamp());
     row('조회 채널', chLabel);
+    row('조회 기준월', monthText);
     row('과세유형', vatLabel);
     row('');
     row('[전체 요약]');
@@ -2784,13 +3171,19 @@
     row('총 결제 매출(정상 주문 결제금액)', Math.round(m.grossSales));
     row('정산 실매출(수수료·할인 차감 후)', Math.round(m.netSales));
     row('원가', Math.round(m.cogs));
+    row('반품 원가 환입', Math.round(m.cogsReversed));
     row('플랫폼 수수료(정산금에 반영된 금액)', Math.round(m.fees));
     row('쿠폰·할인', Math.round(m.discounts));
     row('취소·반품·배송 손실', Math.round(m.shipLoss + m.returnLoss + m.clawback));
     row('정산후 취소 차감', Math.round(m.clawback));
     row('광고비', Math.round(m.adTotal));
+    row('기타 공통비', Math.round(m.otherCommon));
     row('순이익', Math.round(m.netProfit));
     row('실효 마진율(%)', m.margin.toFixed(1));
+    row('상품 기여이익(공통비 차감 전)', Math.round(m.contribution));
+    row('상품별 기여이익 합계', Math.round(m.productContribution));
+    row('합계 대조(0=일치)', Math.round(m.reconDiff));
+    row('검토 제외 행 수', m.review.total);
     row('예상 부가세(' + vatLabel + ')', Math.round(m.vat.payable));
     if (state.vatMode === 'general') {
       row('매출세액', Math.round(m.vat.outVat));
@@ -2798,13 +3191,13 @@
     }
     row('');
     row('[상품별 손익]');
-    row('상품명', '판매채널', '판매수량', '반품수량', '정산실매출', '플랫폼수수료', '쿠폰·할인', '취소·반품·배송손실', '원가', '광고비배분', '순이익', '마진율(%)', '단위원가');
+    row('상품명', '판매채널', '판매수량', '반품수량', '정산실매출', '플랫폼수수료', '쿠폰·할인', '취소·반품·배송손실', '원가', '광고비배분', '순이익', '마진율(%)', '단위원가', '반품원가환입');
     m.products.forEach(function (p) {
       row(
         p.product, p.channels.join('/'), p.qtySold, p.unitsReturned,
         Math.round(p.netSales), Math.round(p.fee), Math.round(p.discount),
         Math.round(p.loss), Math.round(p.cogs), Math.round(p.ad),
-        Math.round(p.profit), p.netSales > 0 ? p.margin.toFixed(1) : '', Math.round(p.unitCost)
+        Math.round(p.profit), p.netSales > 0 ? p.margin.toFixed(1) : '', Math.round(p.unitCost), Math.round(p.cogsReversed)
       );
     });
     return lines.join('\r\n');
@@ -2844,17 +3237,22 @@
     el.dataStatus.className = 'status' + (cls ? ' ' + cls : '');
   }
 
+  function persistDataset() {
+    persist('dataset', JSON.stringify({ v: 3, orders: state.orders, diag: state.diag, label: state.datasetLabel, returns: state.returnStates, costs: state.costs }));
+  }
+
   function commitDataset(res, label) {
     state.orders = res.orders.map(normalizeOrder);
     state.diag = res.diag || null;
     if (state.diag) state.diag.source = label || state.diag.source || '';
     state.datasetLabel = label || '';
+    state.returnStates = {};
     state.datasetVersion += 1;
     Object.keys(res.costs || {}).forEach(function (name) {
       state.costs[name] = res.costs[name];
       persist('cost:' + name, String(res.costs[name]));
     });
-    persist('dataset', JSON.stringify({ v: 2, orders: state.orders, diag: state.diag, label: state.datasetLabel }));
+    persistDataset();
 
     var msg = state.orders.length + '건 계산해요';
     var r = (state.diag && state.diag.rows) || {};
@@ -2862,6 +3260,8 @@
     if (r.mergedAdj) msg += ' · 주문후 변동 ' + r.mergedAdj + '건 병합';
     var cc = (r.cancelBefore || 0) + (r.cancelAfter || 0);
     if (cc) msg += ' · 취소 ' + cc + '건 반영';
+    var ex = validateOrders(state.orders).total;
+    if (ex) msg += ' · 검토 필요 ' + ex + '건 자동 제외';
     if (label) msg += ' (' + label + ')';
     setStatus(msg, 'ok');
   }
@@ -2933,6 +3333,35 @@
       render();
     });
 
+    el.otherCommon.addEventListener('input', function () {
+      if (el.otherCommon.value === '') { state.otherCommon = 0; render(); return; }
+      var v = Number(el.otherCommon.value);
+      if (!isFinite(v) || v < 0) return;
+      state.otherCommon = v;
+      persist('otherCommon', String(v));
+      render();
+    });
+
+    el.monthSelect.addEventListener('change', function () {
+      var v = el.monthSelect.value || 'all';
+      state.month = (v === 'all' || /^\d{4}-\d{2}$/.test(v)) ? v : 'all';
+      try { sessionStorage.setItem(PREFIX + 'month', state.month); } catch (e) {}
+      render();
+    });
+
+    el.returnList.addEventListener('click', function (e) {
+      var t = e && e.target;
+      if (!t || typeof t.getAttribute !== 'function') return;
+      var id = t.getAttribute('data-ret-id');
+      if (!id) return;
+      var val = t.getAttribute('data-ret-val');
+      if (val !== 'resale' && val !== 'damaged') return;
+      if (state.returnStates[id] === val) return;
+      state.returnStates[id] = val;
+      persistDataset();
+      render();
+    });
+
     function feeHandler(input, key) {
       return function () {
         if (input.value === '') return;
@@ -2963,6 +3392,7 @@
       if (raw === '') {
         delete state.costs[name];
         lsDel('cost:' + name);
+        persistDataset();
         render();
         return;
       }
@@ -2970,6 +3400,7 @@
       if (!isFinite(v) || v < 0) return;
       state.costs[name] = v;
       persist('cost:' + name, String(v));
+      persistDataset();
       render();
     });
 
@@ -3020,6 +3451,9 @@
       state.diag = smp.diag;
       state.datasetLabel = '샘플';
       state.costs = {};
+      state.returnStates = {};
+      state.month = 'all';
+      try { sessionStorage.removeItem(PREFIX + 'month'); } catch (e) {}
       Object.keys(SAMPLE_COSTS).forEach(function (k) { state.costs[k] = SAMPLE_COSTS[k]; });
       state.datasetVersion += 1;
       setStatus('샘플 데이터 10건으로 되돌렸어요. 저장해 둔 단위 원가 수정도 샘플 값으로 초기화했어요.', 'ok');
@@ -3036,7 +3470,10 @@
       vatGeneral: $('vatGeneral'), vatSimple: $('vatSimple'),
       kVat: $('kVat'), kVatLine1: $('kVatLine1'), kVatLine2: $('kVatLine2'),
       leakBase: $('leakBase'), leakStack: $('leakStack'), leakBars: $('leakBars'), leakInsight: $('leakInsight'),
-      adSpend: $('adSpend'), feeCoupang: $('feeCoupang'), feeSmartstore: $('feeSmartstore'),
+      adSpend: $('adSpend'), otherCommon: $('otherCommon'), feeCoupang: $('feeCoupang'), feeSmartstore: $('feeSmartstore'),
+      monthSelect: $('monthSelect'), monthCap: $('monthCap'),
+      reviewCap: $('reviewCap'), reviewChips: $('reviewChips'), reconBox: $('reconBox'), reviewList: $('reviewList'),
+      returnCard: $('returnCard'), returnCap: $('returnCap'), returnList: $('returnList'),
       persistNote: $('persistNote'),
       restoreBtn: $('restoreBtn'), fileInput: $('fileInput'), pickBtn: $('pickBtn'),
       pasteArea: $('pasteArea'), applyPasteBtn: $('applyPasteBtn'), dataStatus: $('dataStatus'),
@@ -3050,6 +3487,7 @@
     loadState();
 
     el.adSpend.value = String(state.adSpend);
+    el.otherCommon.value = String(state.otherCommon);
     el.feeCoupang.value = String(state.feeCoupang);
     el.feeSmartstore.value = String(state.feeSmartstore);
     el.tabs.forEach(function (b) {

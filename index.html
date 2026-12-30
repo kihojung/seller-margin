@@ -363,6 +363,7 @@
   /* Guard cards */
   .guards { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 18px; }
   @media (min-width: 900px) { .guards { grid-template-columns: 1fr 1fr; gap: 18px; } }
+  .guard-card.wide { grid-column: 1 / -1; }
   .guard-card {
     background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
     padding: 24px 22px; box-shadow: var(--shadow); min-width: 0;
@@ -753,11 +754,21 @@
             <li><b>혜택정산 별도 차감 안내</b> — 구매적립·리뷰적립은 건별 정산내역에 포함되지 않고 혜택정산에서 별도로 차감된다는 점을 화면에 안내해요.</li>
           </ul>
         </article>
+
+        <article class="guard-card wide">
+          <p class="ch-head"><span class="dot" aria-hidden="true"></span>공통 검증 로직</p>
+          <h3>오류 행 자동 제외 · 합계 대조 · 반품 원가 환입 · 기준월 필터</h3>
+          <ul class="guard-list">
+            <li><b>오류 행 자동 제외 &amp; 합계 대조</b> — 중복 ID, 인식일 오류, 필수 수치 누락, 수량 비정수, 구분/부호 오류, 원가 미등록·음수 행은 사유 배지와 함께 <b>검토 필요</b> 목록으로 빠지고 집계에서 제외돼요. 전체 상품 기여이익 − 상품별 기여이익 합계 = 0원인지도 검산해요.</li>
+            <li><b>반품 원가 환입</b> — 반품·정산후 취소 행을 <b>재판매 가능(원가 환입)</b> 또는 <b>파손·환입 없음</b>으로 바꾸면 진짜 순이익·실효 마진율·부가세·요약 CSV가 바로 다시 계산돼요.</li>
+            <li><b>기준월 필터 · 공통비 1회 차감</b> — 매출인식일 기준 <b>기준월</b>을 골라 보고, 광고비·기타 공통비는 거래 행마다 빼지 않고 조회 기간 합계에서 한 번만 차감해요.</li>
+          </ul>
+        </article>
       </div>
 
       <div class="callout">
         <svg aria-hidden="true"><use href="#i-info"></use></svg>
-        <p>파일을 올리면 <b>데이터 진단</b> 카드에 인식된 열, 행 구성(상품·배송비·주문후 변동금액·취소·미확정), 작동한 안전장치를 칩으로 보여드려요. 예: <b>이중 차감 방지 ON</b>, <b>배송비 분리 줄 병합 N건</b>, <b>쿠팡 회차 분할 경고</b>.</p>
+        <p>파일을 올리면 <b>데이터 진단</b> 카드에 인식된 열, 행 구성(상품·배송비·주문후 변동금액·취소·미확정), 작동한 안전장치를 칩으로 보여드려요. 예: <b>이중 차감 방지 ON</b>, <b>배송비 분리 줄 병합 N건</b>, <b>쿠팡 회차 분할 경고</b>. 그 아래 <b>검토 필요 행 · 합계 검산</b> 카드에서 자동 제외된 행과 사유, <b>합계 대조 0원 일치</b> 여부를, <b>반품 원가 환입</b> 카드에서 재판매·파손 선택을 바로 확인할 수 있어요.</p>
       </div>
     </div>
   </section>
