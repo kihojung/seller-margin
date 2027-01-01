@@ -1638,6 +1638,8 @@
       return null;
     }
     if (platform === 'coupang') {
+      // 쿠팡부담쿠폰·쿠팡지원쿠폰·플랫폼할인쿠폰 같은 플랫폼 부담 열은 판매자 할인(discount)으로 오인하지 않는다
+      if (/(쿠팡|플랫폼|지원)/.test(norm)) return null;
       if (norm.indexOf('수수료부가세') !== -1) return 'feeVat';
       if (norm.indexOf('배송비수수료') !== -1) return 'shipFee';
       if (norm.indexOf('배송비') !== -1) return 'ship';
@@ -1769,7 +1771,7 @@
     var hasStatus = !!map.settleStatus;
     var hasKind = !!map.kind;
 
-    var stats = { product: 0, shipping: 0, adjustment: 0, cancelBefore: 0, cancelAfter: 0, unsettled: 0, skipped: 0 };
+    var stats = { product: 0, shipping: 0, adjustment: 0, cancelBefore: 0, cancelAfter: 0, unsettled: 0, fastRecall: 0, skipped: 0 };
     var consistency = { checked: 0, mismatch: 0, maxDiff: 0 };
     var lines = [];
 
@@ -1803,12 +1805,16 @@
       var isShip = /배송비/.test(kindRaw);
       var isAdj = !isShip && (/변동|조정|부분취소|차감/.test(kindRaw) || (!isFinite(grossRaw) && isFinite(adjCol) && adjCol !== 0));
 
+      // 정산상태 5종(일반정산·정산 전 취소·정산 후 취소·빠른 정산·빠른정산 회수)
+      // 빠른정산 회수 = 클레임 공제(정산후 취소)로 분류해 정산금을 음수로 차감, 빠른 정산(회수 아님)은 정상 정산
+      var isFastRecall = /빠른\s*정산\s*회수/.test(rawStatus);
       var st = '정상', cancelKind = '';
       if (rawStatus) {
-        if (/정산\s*후\s*취소|후\s*취소/.test(rawStatus)) { st = '취소'; cancelKind = '정산후'; }
+        if (isFastRecall) { st = '취소'; cancelKind = '정산후'; }
+        else if (/정산\s*후\s*취소|후\s*취소/.test(rawStatus)) { st = '취소'; cancelKind = '정산후'; }
         else if (/정산\s*전\s*취소|취소/.test(rawStatus)) { st = '취소'; cancelKind = '정산전'; }
       }
-      var unsettled = /미확정|예정/.test(rawStatus) && !/취소/.test(rawStatus);
+      var unsettled = /미확정|예정/.test(rawStatus) && !/취소/.test(rawStatus) && !/빠른\s*정산/.test(rawStatus);
       if (st === '취소' && cancelKind === '정산후') {
         var claw = Math.abs(settle || 0);
         if (claw === 0) claw = Math.abs(gross - fee);
@@ -1842,6 +1848,7 @@
       else stats.adjustment++;
       if (cancelKind === '정산전') stats.cancelBefore++;
       if (cancelKind === '정산후') stats.cancelAfter++;
+      if (isFastRecall) stats.fastRecall++;
       if (unsettled) stats.unsettled++;
 
       if (hasSettle && hasFees && st === '정상' && line.kind !== 'adjust') {
@@ -1899,7 +1906,8 @@
       if (l.kind === 'product') return;
       var key = l.orderNo || '';
       var parent = key ? byOrder[key] : null;
-      if (parent && parent.status === l.status) {
+      // 주문후 변동금액은 상태가 달라도(원 주문 일반정산 · 변동 줄 정산후 취소/빠른정산 회수) 같은 주문번호의 원 주문에 합산
+      if (parent && (l.kind === 'adjust' || parent.status === l.status)) {
         parent.gross += l.gross;
         parent.settle += l.settle;
         parent.fee += l.fee;
@@ -1986,6 +1994,12 @@
       guards.push({
         id: 'unsettled', label: '정산 미확정 ' + stats.unsettled + '건 포함', level: 'info',
         detail: '정산 미확정건은 예정 금액을 기준으로 합계에 넣었어요. 정산이 확정되면 금액이 조금 바뀔 수 있어요.'
+      });
+    }
+    if (stats.fastRecall > 0) {
+      guards.push({
+        id: 'fastRecall', label: '빠른정산 회수 차감 ' + stats.fastRecall + '건', level: 'info',
+        detail: '정산상태가 빠른정산 회수인 줄은 클레임 공제(정산후 취소)로 분류해 정산금을 음수로 차감했어요. 빠른 정산(회수 아님)은 정상 정산으로 봤어요.'
       });
     }
 
@@ -2096,8 +2110,25 @@
       if (status === '정상') stats.product++; else { stats.cancelAfter += cancelKind === '정산후' ? 1 : 0; stats.cancelBefore += cancelKind === '정산전' ? 1 : 0; }
 
       if (hasSettle && hasFeeCols && status === '정상') {
-        var expect = gross - discount - feeCore;
-        var diff = Math.abs(expect - (settle + feeOther));
+        var settleTarget = settle + feeOther; // = 파일의 정산대상액(settleIn)
+        var diff;
+        if (map.gross) {
+          // 쿠폰·배송비가 매출금액·정산대상액 어느 쪽에 반영됐는지 파일마다 달라, 아래 4개 기준 중 하나라도 3.5원 이내면 일치로 본다
+          var bases = [
+            grossA + shipIncluded - discount - feeCore, // 쿠폰·배송비 별도
+            grossA - feeCore,                            // 쿠폰·배송비 모두 매출금액·정산대상액에 기 반영
+            grossA + shipIncluded - feeCore,             // 쿠폰만 매출금액에 기 반영
+            grossA - discount - feeCore                  // 배송비만 정산대상액과 별도
+          ];
+          diff = Infinity;
+          for (var bi = 0; bi < bases.length; bi++) {
+            var bd = Math.abs(bases[bi] - settleTarget);
+            if (bd < diff) diff = bd;
+          }
+        } else {
+          // 판매액 열이 없는 파일은 계산한 정산대상액(gross = settleIn + discount + feeCore)과 비교
+          diff = Math.abs((gross - discount - feeCore) - settleTarget);
+        }
         if (gross !== 0 || settle !== 0) {
           consistency.checked++;
           if (diff > 3.5) { consistency.mismatch++; if (diff > consistency.maxDiff) consistency.maxDiff = diff; }
@@ -2165,7 +2196,7 @@
       if (consistency.mismatch === 0) {
         guards.push({
           id: 'check', label: '정산금 검증 일치 ' + consistency.checked + '건', level: 'ok',
-          detail: '정산대상액 = 매출금액 − 판매수수료·수수료부가세·할인 등으로 맞아떨어지는지 확인했어요.'
+          detail: '정산대상액이 매출금액 − 판매수수료·수수료부가세·할인·배송비 기준(쿠폰·배송비 반영 방식 4가지 중 하나)과 맞아떨어지는지 확인했어요.'
         });
       } else {
         guards.push({
@@ -2180,6 +2211,12 @@
     if (map.serviceFee || map.adjust) notes.push('판매자서비스이용료·정산차감은 정산대상액에서 한 번 더 빠지는 지급 차감 항목이라 정산금에서 빼고 수수료에 합산했어요.');
     if (map.prevReceivable) notes.push('전주채권은 이월 항목이라 행별 손익 계산에서는 뺐어요.');
     if (map.feeVat) notes.push('수수료 부가세는 플랫폼 수수료로 함께 차감돼 있어 수수료 합계에 넣었어요.');
+    var platformCouponCols = [];
+    for (var uc = 0; uc < unrecCols.length; uc++) {
+      var unorm = normHead(unrecCols[uc]);
+      if (/(쿠팡|플랫폼|지원)/.test(unorm) && /(할인|쿠폰)/.test(unorm)) platformCouponCols.push(unrecCols[uc]);
+    }
+    if (platformCouponCols.length) notes.push('플랫폼 부담 할인·쿠폰 열은 판매자 할인에서 제외했어요.');
 
     var diag = {
       source: '',
