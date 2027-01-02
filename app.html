@@ -799,7 +799,7 @@
       <button type="button" class="btn key" id="applyPasteBtn">붙여넣은 표 분석하기</button>
     </div>
     <p class="status" id="dataStatus" role="status"></p>
-    <p class="cap">쿠팡 윙 <b>정산 &gt; 매출내역 &gt; 상세 다운로드</b>와 스마트스토어 <b>정산관리 &gt; 건별 정산내역</b> 파일을 그대로 올려주세요. .xlsx는 엑셀 프로그램 없이 브라우저 안에서 직접 읽고, EUC-KR로 저장된 CSV도 자동으로 다시 읽어요. 첫 10줄 안에 있는 머리글 행을 자동으로 찾아요.</p>
+    <p class="cap">쿠팡 윙 <b>정산 &gt; 매출내역 &gt; 상세 다운로드</b>와 스마트스토어 <b>정산관리 &gt; 건별 정산내역</b> 파일을 그대로 올려주세요. .xlsx는 엑셀 프로그램 없이 브라우저 안에서 직접 읽고, EUC-KR로 저장된 CSV도 자동으로 다시 읽어요. 첫 12줄 안에 있는 머리글 행을 자동으로 찾고, 여러 시트가 있으면 정산 데이터가 든 시트를 찾아 읽어요.</p>
   </section>
 
   <section class="card" id="diagCard" aria-label="데이터 진단" hidden>
@@ -1408,7 +1408,7 @@
     return /[ymdhs]/i.test(clean);
   }
 
-  function readXlsx(u8) {
+  function readXlsxSheets(u8) {
     var files = unzip(u8);
     function getText(name) { var b = files[name]; return b ? bytesToUtf8(b) : null; }
 
@@ -1442,79 +1442,103 @@
       } catch (e) { /* styles are optional */ }
     }
 
-    var sheetPath = 'xl/worksheets/sheet1.xml';
+    function parseSheetRows(shDoc) {
+      var rowEls = xmlEls(shDoc, 'row');
+      var rows = [];
+      for (var r = 0; r < rowEls.length; r++) {
+        var cells = xmlEls(rowEls[r], 'c');
+        var arr = [];
+        var autoCol = 0;
+        for (var c = 0; c < cells.length; c++) {
+          var cell = cells[c];
+          var ref = xmlAttr(cell, 'r');
+          var col = ref ? colFromRef(ref) : autoCol;
+          autoCol = col + 1;
+          var t = xmlAttr(cell, 't') || 'n';
+          var val = '';
+          if (t === 'inlineStr') {
+            var isEl = xmlEls(cell, 'is');
+            val = isEl.length ? xmlText(isEl[0]) : xmlText(cell);
+          } else {
+            var vEl = xmlEls(cell, 'v');
+            var raw = vEl.length ? xmlText(vEl[0]) : '';
+            if (t === 's') {
+              var idx = parseInt(raw, 10);
+              val = (idx >= 0 && idx < shared.length) ? shared[idx] : '';
+            } else if (t === 'b') {
+              val = raw === '1' ? 'TRUE' : 'FALSE';
+            } else if (t === 'str' || t === 'e') {
+              val = raw;
+            } else if (raw === '') {
+              val = '';
+            } else {
+              var sIdx = parseInt(xmlAttr(cell, 's') || '-1', 10);
+              if (dateXfs[sIdx] && isFinite(Number(raw))) val = excelDateToStr(Number(raw));
+              else val = raw;
+            }
+          }
+          while (arr.length < col) arr.push('');
+          arr[col] = val;
+        }
+        for (var z = 0; z < arr.length; z++) if (arr[z] === undefined) arr[z] = '';
+        rows.push(arr);
+      }
+      while (rows.length && isBlankRow(rows[rows.length - 1])) rows.pop();
+      return rows;
+    }
+
+    // 워크북의 모든 시트를 순서대로 읽는다(F4: 첫 시트가 사용안내여도 정산 시트를 찾을 수 있게).
+    var order = [];
     var wbTxt = getText('xl/workbook.xml');
     var relsTxt = getText('xl/_rels/workbook.xml.rels');
-    if (wbTxt && relsTxt) {
+    if (wbTxt) {
       try {
-        var wbDoc = parseXml(wbTxt), relDoc = parseXml(relsTxt);
+        var wbDoc = parseXml(wbTxt);
         var sheetEls = xmlEls(wbDoc, 'sheet');
-        var relEls = xmlEls(relDoc, 'Relationship');
-        var rid = sheetEls.length ? (xmlAttr(sheetEls[0], 'r:id') || xmlAttr(sheetEls[0], 'id')) : '';
-        var target = '';
-        for (var rk = 0; rk < relEls.length; rk++) {
-          if (xmlAttr(relEls[rk], 'Id') === rid) { target = xmlAttr(relEls[rk], 'Target'); break; }
-        }
-        if (target) {
-          target = target.replace(/^\/+/, '');
-          var cand = target.indexOf('xl/') === 0 ? target : ('xl/' + target.replace(/^\.\//, ''));
-          cand = cand.replace(/\/\.\//g, '/').replace(/xl\/\.\.\//g, '');
-          if (files[cand]) sheetPath = cand;
-        }
-      } catch (e) { /* fall through to default sheet path */ }
-    }
-    if (!files[sheetPath]) {
-      var keys = Object.keys(files);
-      for (var q = 0; q < keys.length; q++) {
-        if (/^xl\/worksheets\/sheet\d+\.xml$/.test(keys[q])) { sheetPath = keys[q]; break; }
-      }
-    }
-    var shTxt = getText(sheetPath);
-    if (!shTxt) throw new Error('시트 XML을 찾지 못했어요');
-
-    var shDoc = parseXml(shTxt);
-    var rowEls = xmlEls(shDoc, 'row');
-    var rows = [];
-    for (var r = 0; r < rowEls.length; r++) {
-      var cells = xmlEls(rowEls[r], 'c');
-      var arr = [];
-      var autoCol = 0;
-      for (var c = 0; c < cells.length; c++) {
-        var cell = cells[c];
-        var ref = xmlAttr(cell, 'r');
-        var col = ref ? colFromRef(ref) : autoCol;
-        autoCol = col + 1;
-        var t = xmlAttr(cell, 't') || 'n';
-        var val = '';
-        if (t === 'inlineStr') {
-          var isEl = xmlEls(cell, 'is');
-          val = isEl.length ? xmlText(isEl[0]) : xmlText(cell);
-        } else {
-          var vEl = xmlEls(cell, 'v');
-          var raw = vEl.length ? xmlText(vEl[0]) : '';
-          if (t === 's') {
-            var idx = parseInt(raw, 10);
-            val = (idx >= 0 && idx < shared.length) ? shared[idx] : '';
-          } else if (t === 'b') {
-            val = raw === '1' ? 'TRUE' : 'FALSE';
-          } else if (t === 'str' || t === 'e') {
-            val = raw;
-          } else if (raw === '') {
-            val = '';
-          } else {
-            var sIdx = parseInt(xmlAttr(cell, 's') || '-1', 10);
-            if (dateXfs[sIdx] && isFinite(Number(raw))) val = excelDateToStr(Number(raw));
-            else val = raw;
+        var relMap = {};
+        if (relsTxt) {
+          var relDoc = parseXml(relsTxt);
+          var relEls = xmlEls(relDoc, 'Relationship');
+          for (var rk = 0; rk < relEls.length; rk++) {
+            var ridk = xmlAttr(relEls[rk], 'Id');
+            if (ridk) relMap[ridk] = xmlAttr(relEls[rk], 'Target');
           }
         }
-        while (arr.length < col) arr.push('');
-        arr[col] = val;
-      }
-      for (var z = 0; z < arr.length; z++) if (arr[z] === undefined) arr[z] = '';
-      rows.push(arr);
+        for (var si = 0; si < sheetEls.length; si++) {
+          var sname = xmlAttr(sheetEls[si], 'name') || ('시트' + (si + 1));
+          var rid = xmlAttr(sheetEls[si], 'r:id') || xmlAttr(sheetEls[si], 'id');
+          var target = (rid && relMap[rid]) ? relMap[rid] : '';
+          var cand = '';
+          if (target) {
+            target = target.replace(/^\/+/, '');
+            cand = target.indexOf('xl/') === 0 ? target : ('xl/' + target.replace(/^\.\//, ''));
+            cand = cand.replace(/\/\.\//g, '/').replace(/xl\/\.\.\//g, '');
+          }
+          if (cand && files[cand]) order.push({ name: sname, path: cand });
+        }
+      } catch (e) { /* fall back to sheet files found in the archive */ }
     }
-    while (rows.length && isBlankRow(rows[rows.length - 1])) rows.pop();
-    return rows;
+    if (!order.length) {
+      var keys = Object.keys(files).filter(function (k) { return /^xl\/worksheets\/sheet\d+\.xml$/.test(k); });
+      keys.sort(function (a, b) {
+        var na = parseInt(a.replace(/[^0-9]/g, ''), 10) || 0;
+        var nb = parseInt(b.replace(/[^0-9]/g, ''), 10) || 0;
+        return na - nb;
+      });
+      for (var q = 0; q < keys.length; q++) order.push({ name: '시트' + (q + 1), path: keys[q] });
+    }
+    var sheets = [];
+    for (var oi = 0; oi < order.length; oi++) {
+      var shTxt = getText(order[oi].path);
+      if (!shTxt) continue;
+      sheets.push({ name: order[oi].name, rows: parseSheetRows(parseXml(shTxt)) });
+    }
+    if (!sheets.length) throw new Error('시트 XML을 찾지 못했어요');
+    return sheets;
+  }
+  function readXlsx(u8) {
+    var sheets = readXlsxSheets(u8);
+    return sheets[0].rows;
   }
 
   /* =====================================================================
@@ -1866,7 +1890,8 @@
     }
 
     var orders = [];
-    var byOrder = {};
+    var byOrder = {};          // 주문번호 → [상품 줄 주문...] (F2: 한 주문에 상품 줄이 여러 개일 수 있음)
+    var byProductOrder = {};   // 상품주문번호 → [상품 줄 주문...] (F2: 변동·배송비 줄은 상품주문번호를 우선 매칭)
     lines.forEach(function (l, i) {
       if (l.kind !== 'product') return;
       var isCancel = l.status === '취소';
@@ -1894,25 +1919,59 @@
         date: l.date,
         rawStatus: l.rawStatus,
         mergedShip: 0,
-        mergedAdj: 0
+        mergedAdj: 0,
+        mergedAdjQty: 0,
+        mergedAdjCrossMonth: 0
       };
       orders.push(o);
-      var key = l.orderNo || l.productOrderNo || ('row' + i);
-      if (!byOrder[key]) byOrder[key] = o;
+      var key = l.orderNo || '';
+      if (key) { if (!byOrder[key]) byOrder[key] = []; byOrder[key].push(o); }
+      var pkey = l.productOrderNo || '';
+      if (pkey) { if (!byProductOrder[pkey]) byProductOrder[pkey] = []; byProductOrder[pkey].push(o); }
     });
 
+    // F2: 특정 상품주문번호가 있는 줄은 그 상품 줄에, 없는 줄(배송비 등)은 같은 주문번호의 첫 상품 줄에 합산한다.
+    function pickSmartParent(l) {
+      var pkey = l.productOrderNo || '';
+      var cands = pkey ? byProductOrder[pkey] : null;
+      if (cands && cands.length) {
+        for (var c = 0; c < cands.length; c++) if (cands[c].status === '정상') return cands[c];
+        return cands[0];
+      }
+      var key = l.orderNo || '';
+      var list = key ? byOrder[key] : null;
+      if (!list || !list.length) return null;
+      for (var c2 = 0; c2 < list.length; c2++) if (list[c2].status === '정상') return list[c2];
+      return list[0];
+    }
+
     var mergedShip = 0, mergedAdj = 0, orphanShip = 0, orphanAdj = 0;
+    var adjQtyCanceled = 0, crossMonthAdj = 0, crossMonthSamples = [];
     lines.forEach(function (l, i) {
       if (l.kind === 'product') return;
-      var key = l.orderNo || '';
-      var parent = key ? byOrder[key] : null;
-      // 주문후 변동금액은 상태가 달라도(원 주문 일반정산 · 변동 줄 정산후 취소/빠른정산 회수) 같은 주문번호의 원 주문에 합산
+      var parent = pickSmartParent(l);
+      // 주문후 변동금액은 상태가 달라도(원 주문 일반정산 · 변동 줄 정산후 취소/빠른정산 회수) 원 주문에 합산
       if (parent && (l.kind === 'adjust' || parent.status === l.status)) {
         parent.gross += l.gross;
         parent.settle += l.settle;
         parent.fee += l.fee;
         if (l.kind === 'ship') { parent.mergedShip += 1; mergedShip++; }
-        else { parent.mergedAdj += 1; mergedAdj++; }
+        else {
+          parent.mergedAdj += 1; mergedAdj++;
+          // F7: 변동 줄의 수량(부분취소)과 다른 달 귀속을 기록해 진단에 알린다.
+          if (l.qtyRaw !== null && isFinite(l.qtyRaw) && l.qtyRaw < 0) {
+            var cq = Math.abs(Math.round(l.qtyRaw));
+            parent.mergedAdjQty += cq;
+            adjQtyCanceled += cq;
+          }
+          var pm = l.date && parent.date ? ((parseYmd(parent.date) || {}).ym || '') : '';
+          var lm = l.date ? ((parseYmd(l.date) || {}).ym || '') : '';
+          if (pm && lm && pm !== lm) {
+            parent.mergedAdjCrossMonth += 1;
+            crossMonthAdj += 1;
+            crossMonthSamples.push(l.date + '→' + parent.date + ' 귀속');
+          }
+        }
       } else {
         if (l.kind === 'ship') orphanShip++; else orphanAdj++;
         var o2 = {
@@ -1939,7 +1998,9 @@
           date: l.date,
           rawStatus: l.rawStatus,
           mergedShip: 0,
-          mergedAdj: 0
+          mergedAdj: 0,
+          mergedAdjQty: 0,
+          mergedAdjCrossMonth: 0
         };
         orders.push(o2);
       }
@@ -1978,16 +2039,37 @@
         });
       }
     }
+    if (stats.product > 0 && !map.qty) {
+      // F3: 공식 13열처럼 수량 열이 없는 파일은 모든 상품 줄을 1개로 계산하게 된다 → 명확히 경고한다.
+      guards.push({
+        id: 'noQty', label: '수량 열 없음 · 모두 1개로 계산', level: 'warn',
+        detail: '이 파일에는 수량(구매수량) 열이 없어 상품 줄마다 1개로 계산했어요. 여러 개를 산 주문은 원가가 실제보다 적게 잡혀 마진이 좋아 보일 수 있어요. 정산 파일을 내려받을 때 수량 열을 포함해 내보내는 것을 권장해요 — 수량 열이 있는 파일을 다시 올리거나, 묶음 판매 상품은 상품 카드의 단위 원가를 묶음 단가로 입력해 주세요.'
+      });
+    }
     if (stats.shipping > 0) {
       guards.push({
         id: 'shipMerge', label: '배송비 분리 줄 병합 ' + mergedShip + '건', level: mergedShip > 0 || orphanShip === 0 ? 'ok' : 'warn',
-        detail: '구분=배송비 줄을 같은 주문번호의 상품 줄에 합쳐 상품 수량·주문 수로 세지 않았어요. 결제금액과 정산예정금액에는 그대로 반영했어요.' + (orphanShip ? ' 원 주문을 찾지 못한 배송비 줄 ' + orphanShip + '건은 따로 계산했어요.' : '')
+        detail: '구분=배송비 줄을 결제금액·정산예정금액에 합산했어요(상품주문번호가 같은 상품 줄을 먼저 찾고, 없으면 같은 주문번호의 첫 상품 줄에 합칩니다). 상품 수량·주문 수로는 세지 않았어요.' + (orphanShip ? ' 원 주문을 찾지 못한 배송비 줄 ' + orphanShip + '건은 따로 계산했어요.' : '')
       });
     }
     if (stats.adjustment > 0) {
       guards.push({
         id: 'adjMerge', label: '주문후 변동금액 병합 ' + mergedAdj + '건', level: 'ok',
-        detail: '부분취소·배송비 변동 같은 주문후 변동금액을 같은 주문번호의 원 주문에 합산했어요.' + (orphanAdj ? ' 원 주문을 찾지 못한 변동 줄 ' + orphanAdj + '건은 따로 계산했어요.' : '')
+        detail: '부분취소·배송비 변동 같은 주문후 변동금액을 같은 상품주문번호의 상품 줄에 우선 합산했어요(상품주문번호가 없으면 같은 주문번호의 첫 상품 줄).' + (orphanAdj ? ' 원 주문을 찾지 못한 변동 줄 ' + orphanAdj + '건은 따로 계산했어요.' : '')
+      });
+    }
+    if (adjQtyCanceled > 0) {
+      // F7: 변동 줄에 차감 수량(부분취소)이 있으면 금액만 합산되고 수량·원가는 그대로임을 알린다.
+      guards.push({
+        id: 'adjQty', label: '부분취소 수량 ' + adjQtyCanceled + '개(원가 미환입)', level: 'warn',
+        detail: '주문후 변동금액 줄에 차감 수량(-' + adjQtyCanceled + ' 등)이 있어요. 금액은 원 주문에 합산했지만 판매수량과 원가는 원 주문 수량 기준 그대로라 부분취소된 ' + adjQtyCanceled + '개의 원가는 환입되지 않았어요. 필요하면 상품 카드의 단위 원가를 조정해 확인해 보세요.'
+      });
+    }
+    if (crossMonthAdj > 0) {
+      // F7: 다른 달의 변동 줄이 원 주문 달로 귀속됨을 알린다.
+      guards.push({
+        id: 'adjCrossMonth', label: '다른 달 변동금액 병합 ' + crossMonthAdj + '건', level: 'warn',
+        detail: '원 주문과 다른 달의 주문후 변동금액 ' + crossMonthAdj + '건(' + crossMonthSamples.join(', ') + ')을 원 주문의 정산기준일 달에 합산했어요. 월별 합계는 실제 입금월이 아니라 원 주문의 정산기준일 기준으로 나뉜다는 점을 확인해 주세요.'
       });
     }
     if (stats.unsettled > 0) {
@@ -2018,7 +2100,7 @@
       }],
       rows: {
         product: stats.product, shipping: stats.shipping, adjustment: stats.adjustment,
-        cancelBefore: stats.cancelBefore, cancelAfter: stats.cancelAfter, unsettled: stats.unsettled,
+        cancelBefore: stats.cancelBefore, cancelAfter: stats.cancelAfter, returns: 0, unsettled: stats.unsettled,
         orders: orders.length, skipped: stats.skipped, mergedShip: mergedShip, mergedAdj: mergedAdj
       },
       guards: guards,
@@ -2046,7 +2128,7 @@
       if (/(1차|2차|지급액|회차|차수)/.test(hn)) roundCols.push(String(headers[rh]).trim());
     }
 
-    var stats = { product: 0, shipping: 0, adjustment: 0, cancelBefore: 0, cancelAfter: 0, unsettled: 0, skipped: 0 };
+    var stats = { product: 0, shipping: 0, adjustment: 0, cancelBefore: 0, cancelAfter: 0, returns: 0, unsettled: 0, skipped: 0 };
     var consistency = { checked: 0, mismatch: 0, maxDiff: 0 };
     var orders = [];
 
@@ -2092,14 +2174,20 @@
       var typeS = get('settleType');
       var status = '정상', cancelKind = '';
       if (/취소/.test(typeS)) { status = '취소'; cancelKind = /후/.test(typeS) ? '정산후' : '정산전'; }
-      else if (/반품|환불/.test(typeS)) { status = '취소'; cancelKind = '정산후'; }
-      if (grossA < 0 || (settle < 0 && grossA <= 0)) { status = '취소'; cancelKind = '정산후'; }
+      // F6: 쿠팡 '반품·환불' 정산유형은 '취소'가 아니라 '반품'으로 보존한다(반품수량·반품 카드·CSV 반영).
+      else if (/반품|환불/.test(typeS)) { status = '반품'; cancelKind = '정산후'; }
+      if (status === '정상' && (grossA < 0 || (settle < 0 && grossA <= 0))) { status = '취소'; cancelKind = '정산후'; }
       if (status === '취소' && cancelKind === '정산후') {
         var claw = Math.abs(settle || 0);
         if (claw === 0) claw = Math.abs(grossA - fee);
         settle = -claw;
       } else if (status === '취소' && cancelKind === '정산전') {
         settle = 0;
+      } else if (status === '반품') {
+        // 반품은 정산금이 음수로 차감된다(정산후 환불). 기존 금액 계산과 동일하게 음수 차감으로 맞춘다.
+        var rclaw = Math.abs(settle || 0);
+        if (rclaw === 0) rclaw = Math.abs(grossA || 0);
+        settle = -rclaw;
       }
       if (status === '정상' && fee < 0) fee = 0;
 
@@ -2107,7 +2195,7 @@
       var product = get('product') || '상품 (이름 없음)';
       var lineNo = get('lineNo');
 
-      if (status === '정상') stats.product++; else { stats.cancelAfter += cancelKind === '정산후' ? 1 : 0; stats.cancelBefore += cancelKind === '정산전' ? 1 : 0; }
+      if (status === '정상') stats.product++; else if (status === '반품') stats.returns++; else { stats.cancelAfter += cancelKind === '정산후' ? 1 : 0; stats.cancelBefore += cancelKind === '정산전' ? 1 : 0; }
 
       if (hasSettle && hasFeeCols && status === '정상') {
         var settleTarget = settle + feeOther; // = 파일의 정산대상액(settleIn)
@@ -2226,7 +2314,7 @@
       }],
       rows: {
         product: stats.product, shipping: 0, adjustment: 0,
-        cancelBefore: stats.cancelBefore, cancelAfter: stats.cancelAfter, unsettled: 0,
+        cancelBefore: stats.cancelBefore, cancelAfter: stats.cancelAfter, returns: stats.returns, unsettled: 0,
         orders: orders.length, skipped: stats.skipped, mergedShip: 0, mergedAdj: 0
       },
       guards: guards,
@@ -2380,7 +2468,7 @@
         columns: recCols, unrecognized: unrec
       }],
       rows: {
-        product: orders.length, shipping: 0, adjustment: 0, cancelBefore: 0, cancelAfter: 0, unsettled: 0,
+        product: orders.length, shipping: 0, adjustment: 0, cancelBefore: 0, cancelAfter: 0, returns: 0, unsettled: 0,
         orders: orders.length, skipped: skipped, mergedShip: 0, mergedAdj: 0
       },
       guards: [{
@@ -2396,7 +2484,7 @@
     if (!rows || !rows.length) return { ok: false, error: '내용이 비어 있어요.' };
     var hdrIdx = findHeaderRow(rows);
     if (hdrIdx < 0) {
-      return { ok: false, error: '머리글(열 이름) 행을 찾지 못했어요. 첫 10줄 안에 "상품명·결제금액" 또는 쿠팡 윙·스마트스토어 정산 파일의 열 이름이 있어야 해요.' };
+      return { ok: false, error: '머리글(열 이름) 행을 찾지 못했어요. 첫 12줄 안에 "상품명·결제금액" 또는 쿠팡 윙·스마트스토어 정산 파일의 열 이름이 있어야 해요. 여러 시트가 있으면 정산 데이터가 든 시트를 자동으로 찾아요.' };
     }
     var headers = (rows[hdrIdx] || []).map(function (h) { return String(h === null || h === undefined ? '' : h).trim(); });
     var data = rows.slice(hdrIdx + 1);
@@ -2407,11 +2495,12 @@
     else res = parseLegacy(headers, data, textHint || '');
     if (!res.ok) return res;
     res.headerRow = hdrIdx + 1;
+    res.platform = plat;
     return res;
   }
 
   function combineDiags(list, source) {
-    var out = { source: source || '', platforms: [], rows: { product: 0, shipping: 0, adjustment: 0, cancelBefore: 0, cancelAfter: 0, unsettled: 0, orders: 0, skipped: 0, mergedShip: 0, mergedAdj: 0 }, guards: [], notes: [] };
+    var out = { source: source || '', platforms: [], rows: { product: 0, shipping: 0, adjustment: 0, cancelBefore: 0, cancelAfter: 0, returns: 0, unsettled: 0, orders: 0, skipped: 0, mergedShip: 0, mergedAdj: 0 }, guards: [], notes: [] };
     list.forEach(function (d) {
       if (!d) return;
       d.platforms.forEach(function (p) { out.platforms.push(p); });
@@ -2457,7 +2546,7 @@
     else if (settle === null) settle = gross - discount - fee;
     var kind = (o.kind === 'ship' || o.kind === 'adjust' || o.kind === 'product') ? o.kind : 'product';
     var cancelKind = (o.cancelKind === '정산후' || o.cancelKind === '정산전') ? o.cancelKind : (st === '취소' ? '정산전' : '');
-    if (st !== '취소') cancelKind = '';
+    if (st === '정상') cancelKind = '';
     var qtyRaw = (o.qtyRaw === null || o.qtyRaw === undefined || o.qtyRaw === '' || !isFinite(Number(o.qtyRaw))) ? null : Number(o.qtyRaw);
     var grossRaw = (o.grossRaw === null || o.grossRaw === undefined || o.grossRaw === '' || !isFinite(Number(o.grossRaw))) ? null : Number(o.grossRaw);
     return {
@@ -2484,7 +2573,9 @@
       date: String(o.date || ''),
       rawStatus: String(o.rawStatus || ''),
       mergedShip: Math.max(0, Math.round(numOr(o.mergedShip, 0))),
-      mergedAdj: Math.max(0, Math.round(numOr(o.mergedAdj, 0)))
+      mergedAdj: Math.max(0, Math.round(numOr(o.mergedAdj, 0))),
+      mergedAdjQty: Math.max(0, Math.round(numOr(o.mergedAdjQty, 0))),
+      mergedAdjCrossMonth: Math.max(0, Math.round(numOr(o.mergedAdjCrossMonth, 0)))
     };
   }
 
@@ -2612,7 +2703,7 @@
       if (!reason) {
         if (o.status === '정상' && ((gr !== null && gr < 0) || (rq !== null && rq < 0))) reason = '구분/부호';
         else if (o.status === '취소' && o.cancelKind === '정산후' && (o.settle || 0) > 0) reason = '구분/부호';
-        else if (o.status === '반품' && (o.qty < 1 || o.gross < 0)) reason = '구분/부호';
+        else if (o.status === '반품' && (o.qty < 1 || (o.gross < 0 && o.platform !== 'coupang'))) reason = '구분/부호';
       }
       if (!reason && o.kind === 'product' && !(o.status === '취소' && o.cancelKind !== '정산후')) {
         if (!hasCost(o.product)) reason = '원가 미등록';
@@ -2651,7 +2742,7 @@
       residual: 0, adTotal: 0, otherCommon: 0, netProfit: 0, margin: 0,
       contribution: 0, productContribution: 0, reconDiff: 0,
       orderCount: 0, activeCount: 0, normalCount: 0, returnCount: 0, cancelCount: 0,
-      cancelBefore: 0, cancelAfter: 0, unsettledCount: 0, excludedCount: 0, products: [], vat: null,
+      cancelBefore: 0, cancelAfter: 0, unsettledCount: 0, excludedCount: 0, missingCostExcluded: 0, products: [], vat: null,
       review: validation, refundRows: []
     };
     var map = {};
@@ -2661,7 +2752,7 @@
         p = {
           product: name, channels: [], qtySold: 0, unitsReturned: 0, unitsCanceled: 0,
           gross: 0, settle: 0, fee: 0, discount: 0, cogs: 0, cogsReversed: 0, shipLoss: 0, returnLoss: 0, clawback: 0,
-          ad: 0, orderCount: 0, excludedCount: 0, mergedShip: 0, mergedAdj: 0, contribution: 0
+          ad: 0, orderCount: 0, excludedCount: 0, mergedShip: 0, mergedAdj: 0, mergedAdjQty: 0, contribution: 0
         };
         map[name] = p;
       }
@@ -2683,6 +2774,7 @@
       if (validation.byId[o.id]) {
         m.excludedCount += 1;
         p.excludedCount += 1;
+        if (validation.byId[o.id] === '원가 미등록') m.missingCostExcluded += 1;
         return;
       }
       m.orderCount += 1;
@@ -2714,6 +2806,7 @@
         p.orderCount += 1;
         p.mergedShip += o.mergedShip || 0;
         p.mergedAdj += o.mergedAdj || 0;
+        p.mergedAdjQty += o.mergedAdjQty || 0;
       } else if (o.status === '반품') {
         m.returnCount += 1;
         var rl = (o.shipCost || 0) * 2;
@@ -2721,6 +2814,12 @@
         p.returnLoss += rl;
         p.unitsReturned += o.qty;
         p.orderCount += 1;
+        // F6: 쿠팡 반품처럼 정산금이 음수로 차감되는 반품은 정산후 취소와 같은 '정산후 차감'으로 반영한다.
+        if (o.feeKnown && (o.settle || 0) < 0) {
+          var rclaw = Math.abs(o.settle || 0);
+          m.clawback += rclaw;
+          p.clawback += rclaw;
+        }
         applyReversal(o, p);
       } else {
         m.cancelCount += 1;
@@ -2844,7 +2943,14 @@
     } else {
       el.kMargin.textContent = '—';
       el.kMargin.classList.remove('neg');
-      el.kMarginSub.textContent = '정상 주문이 없어 마진을 계산할 수 없어요';
+      if (m.normalCount === 0 && m.missingCostExcluded > 0) {
+        // F5: 정상 주문은 있으나 전부 원가 미등록으로 제외된 경우를 정확히 안내한다.
+        el.kMarginSub.textContent = '원가 미등록으로 ' + m.missingCostExcluded + '건이 제외됐어요 — 아래 상품 카드에 단위 원가를 입력해 주세요.';
+      } else if (m.normalCount === 0) {
+        el.kMarginSub.textContent = '정상 주문이 없어 마진을 계산할 수 없어요';
+      } else {
+        el.kMarginSub.textContent = '정산 실매출이 0원 이하라 마진율을 계산할 수 없어요';
+      }
     }
 
     el.vatGeneral.setAttribute('aria-pressed', state.vatMode === 'general' ? 'true' : 'false');
@@ -2967,7 +3073,9 @@
     if (base <= 0) {
       el.leakBase.textContent = '';
       el.leakStack.innerHTML = '';
-      el.leakBars.innerHTML = '<li class="cap">표시할 정상 주문이 없어요. 새 파일을 올리거나 샘플을 복원해 보세요.</li>';
+      el.leakBars.innerHTML = '<li class="cap">' + (m.normalCount === 0 && m.missingCostExcluded > 0
+        ? '원가 미등록으로 ' + m.missingCostExcluded + '건이 제외돼 표시할 정상 주문이 없어요. 아래 상품 카드에 단위 원가를 입력해 주세요.'
+        : '표시할 정상 주문이 없어요. 새 파일을 올리거나 샘플을 복원해 보세요.') + '</li>';
       el.leakInsight.textContent = '';
       return;
     }
@@ -3054,6 +3162,7 @@
       '<span>상품 줄 <b>' + (r.product || 0) + '</b></span>' +
       '<span>배송비 줄 <b>' + (r.shipping || 0) + '</b></span>' +
       '<span>주문후 변동 <b>' + (r.adjustment || 0) + '</b></span>' +
+      (r.returns ? '<span>반품 <b>' + r.returns + '</b></span>' : '') +
       '<span>취소 <b>' + cancelTotal + '</b>' + (r.cancelAfter ? ' (정산후 취소 ' + r.cancelAfter + ')' : '') + '</span>' +
       (r.unsettled ? '<span>정산 미확정 <b>' + r.unsettled + '</b></span>' : '') +
       '<span>→ 계산 주문 <b>' + (r.orders || 0) + '건</b></span>' +
@@ -3084,7 +3193,10 @@
   }
 
   function renderProducts(m) {
-    var key = state.datasetVersion + '|' + state.channel + '|' + state.month + '|' + m.products.map(function (p) { return p.product; }).join('\u0001');
+    // F1: 원가 입력 중 카드가 재생성·재정렬되지 않도록 키에서 상품 순서를 뺀다(구성원 집합만 비교).
+    // 정렬은 데이터셋 교체, 채널·기준월 전환 같은 안정 시점에만 새로 하고 입력 중에는 카드 순서를 고정한다.
+    var members = m.products.map(function (p) { return p.product; }).sort().join('\u0001');
+    var key = state.datasetVersion + '|' + state.channel + '|' + state.month + '|' + members;
     if (key !== lastProductKey) {
       lastProductKey = key;
       buildProductCards(m);
@@ -3097,6 +3209,8 @@
     if (unknown > 0) text += ' · 원가가 비어 있는 상품 ' + unknown + '개 — 단위 원가를 넣으면 정확해지고 검토 제외된 행도 다시 포함돼요';
     else text += ' · 단위 원가를 고치면 모든 숫자가 바로 다시 계산돼요';
     if (m.excludedCount > 0) text += ' · 검토 제외 ' + m.excludedCount + '건은 위 검토 카드에서 사유를 확인하세요';
+    // F3: 수량 열이 없어 1개로 계산한 파일임을 상품 카드 위에서도 알린다.
+    if (diagHasGuard('noQty')) text += ' · 수량 열 없음: 모든 상품을 1개로 계산했어요(원가 과소 가능) — 수량 열을 포함해 다시 내려받거나 묶음 단위 원가를 입력해 주세요';
     el.productCap.textContent = text;
   }
 
@@ -3108,7 +3222,7 @@
     var html = '';
     m.products.forEach(function (p, i) {
       var inputVal = p.costKnown ? String(Math.round(p.unitCost)) : '';
-      html += '<article class="pcard" data-idx="' + i + '">' +
+      html += '<article class="pcard" data-idx="' + i + '" data-product="' + esc(p.product) + '">' +
         '<div class="p-top">' +
           '<div class="p-meta">' +
             '<span class="ch">' + channelBadges(p.channels) + '</span>' +
@@ -3142,10 +3256,17 @@
   }
 
   function updateProductCards(m) {
+    // F1: 카드 DOM은 그대로 두고(입력 중인 input 요소 유지) 상품명으로 찾아 숫자·텍스트만 갱신한다.
     var cards = el.productList.querySelectorAll('.pcard');
-    if (cards.length !== m.products.length) return;
-    m.products.forEach(function (p, i) {
-      var card = cards[i];
+    if (!cards.length) return;
+    var byName = {};
+    for (var ci = 0; ci < cards.length; ci++) {
+      var nm = cards[ci].getAttribute ? cards[ci].getAttribute('data-product') : null;
+      if (nm !== null && nm !== undefined) byName[nm] = cards[ci];
+    }
+    m.products.forEach(function (p) {
+      var card = byName[p.product];
+      if (!card) return;
       function f(name) { return card.querySelector('[data-f="' + name + '"]'); }
       var st = statusOf(p);
       setTag(f('tag'), st);
@@ -3157,6 +3278,7 @@
       if (p.excludedCount) qtyTxt += ' · 검토 제외 ' + p.excludedCount + '건';
       if (p.mergedShip) qtyTxt += ' · 배송비 병합 ' + p.mergedShip + '건';
       if (p.mergedAdj) qtyTxt += ' · 변동 병합 ' + p.mergedAdj + '건';
+      if (p.mergedAdjQty) qtyTxt += ' · 부분취소 ' + p.mergedAdjQty + '개(원가 미환입)';
       f('count').textContent = qtyTxt;
 
       f('netSales').textContent = won(p.netSales);
@@ -3297,10 +3419,61 @@
     if (r.mergedAdj) msg += ' · 주문후 변동 ' + r.mergedAdj + '건 병합';
     var cc = (r.cancelBefore || 0) + (r.cancelAfter || 0);
     if (cc) msg += ' · 취소 ' + cc + '건 반영';
+    if (r.returns) msg += ' · 반품 ' + r.returns + '건 반영';
+    if (diagHasGuard('noQty')) msg += ' · 수량 열 없음(1개로 계산)';
     var ex = validateOrders(state.orders).total;
     if (ex) msg += ' · 검토 필요 ' + ex + '건 자동 제외';
     if (label) msg += ' (' + label + ')';
     setStatus(msg, 'ok');
+  }
+
+  function diagHasGuard(id) {
+    var d = state.diag;
+    if (!d || !d.guards) return false;
+    for (var i = 0; i < d.guards.length; i++) if (d.guards[i] && d.guards[i].id === id) return true;
+    return false;
+  }
+
+  // F4: 두 번째 이후 시트는 쿠팡·스마트스토어 정산 파일로 확인된 경우에만 채택한다(수동 양식 조각을 잘못 읽지 않도록).
+  function sheetIsUsable(res) {
+    if (!res || !res.ok) return false;
+    var p = res.diag && res.diag.platforms && res.diag.platforms[0];
+    return !!(p && (p.id === 'smartstore' || p.id === 'coupang'));
+  }
+
+  function applySheets(sheets, label) {
+    if (!sheets || !sheets.length) { setStatus('시트를 찾지 못했어요.', 'err'); return; }
+    var firstErr = '';
+    var chosen = null, chosenRes = null, chosenIdx = -1;
+    for (var i = 0; i < sheets.length; i++) {
+      var r;
+      try { r = parseRowsAuto(sheets[i].rows, ''); }
+      catch (e) { r = { ok: false, error: '표를 해석하는 중 문제가 생겼어요: ' + (e && e.message ? e.message : e) }; }
+      if (r && r.ok && (i === 0 || sheetIsUsable(r))) { chosen = sheets[i]; chosenRes = r; chosenIdx = i; break; }
+      if (!firstErr && r && !r.ok && r.error) firstErr = r.error;
+    }
+    if (!chosen) {
+      var emsg = firstErr || '표를 해석하지 못했어요.';
+      if (sheets.length > 1) emsg += ' (' + sheets.length + '개 시트를 모두 확인했어요)';
+      setStatus(emsg, 'err');
+      return;
+    }
+    var outLabel = label;
+    if (sheets.length > 1) {
+      var sname = chosen.name || ((chosenIdx + 1) + '번째 시트');
+      outLabel = label + ' · ' + sname + ' 시트';
+      if (chosenRes.diag) {
+        chosenRes.diag.guards = chosenRes.diag.guards || [];
+        chosenRes.diag.guards.push({
+          id: 'sheetPick', pickedIdx: chosenIdx, label: '시트 「' + sname + '」 선택', level: 'info',
+          detail: chosenIdx === 0
+            ? '시트가 ' + sheets.length + '개 있어 첫 시트 「' + sname + '」의 정산 데이터를 읽었어요.'
+            : '첫 시트 「' + (sheets[0].name || '시트1') + '」에서 정산 머리글을 찾지 못해 ' + (chosenIdx + 1) + '번째 시트 「' + sname + '」의 정산 데이터를 읽었어요.'
+        });
+      }
+    }
+    commitDataset(chosenRes, outLabel);
+    render();
   }
 
   function applyRows(rows, label, textHint) {
@@ -3332,8 +3505,8 @@
             setStatus('이 .xlsx 파일을 열지 못했어요. 엑셀에서 .xlsx 또는 CSV UTF-8로 다시 저장해 주세요.', 'err');
             return;
           }
-          var rows = readXlsx(u8);
-          applyRows(rows, name + ' · XLSX', '');
+          var sheets = readXlsxSheets(u8);
+          applySheets(sheets, name + ' · XLSX');
         } else if (ext === 'xls') {
           setStatus('구형 .xls 파일은 지원하지 않아요. 엑셀에서 .xlsx 또는 CSV로 저장한 뒤 올려주세요.', 'err');
         } else {
